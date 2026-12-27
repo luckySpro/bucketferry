@@ -147,7 +147,8 @@ impl Drop for ListingFlag<'_> {
 }
 
 /// 平铺大目录拆分的边界字符（按字节序）。
-const SPLIT_ALPHABET: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+pub(crate) const SPLIT_ALPHABET: &str =
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 /// 游标 id 中前缀与上界的分隔符（key 中几乎不会出现的控制字符）。
 const RANGE_SEP: char = '\u{1}';
 

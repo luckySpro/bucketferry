@@ -12,6 +12,7 @@ pub mod progress;
 mod recorder;
 mod sched;
 pub mod sink;
+pub mod tree;
 pub mod upload;
 mod util;
 

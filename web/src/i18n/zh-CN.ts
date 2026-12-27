@@ -92,7 +92,7 @@ export default {
     },
   },
   ops: {
-    stoppedIncomplete: "已停止，另有目录没有列完：成功 {done}，失败 {failed}", stoppedListing: "列目录时已停止，没有处理任何文件", incomplete: "有目录没有列完，结果不完整：成功 {done}，失败 {failed}", incompleteShort: "未全部完成，点开查看",
+    stoppedIncomplete: "已停止：成功 {done}，失败 {failed}，其余未处理", handled: "已处理 {n}", foundSoFar: "已找到 {n}，仍在统计", stoppedListing: "列目录时已停止，没有处理任何文件", incomplete: "有目录没有列完，结果不完整：成功 {done}，失败 {failed}", incompleteShort: "未全部完成，点开查看",
     retrying: "网络不稳定，正在进行第 {n} 次重试…", found: "已找到 {n} 个文件", succeeded: "成功", failed: "失败", speed: "速度", eta: "预计剩余", perSec: "{n} 个/秒", showErrors: "查看失败原因",
     stop: "停止", stopping: "正在停止…", toBackground: "转到后台", runningHint: "可以转到后台继续使用。退出应用会中断操作，已处理的文件不会撤销。",
     stoppingHint: "等当前这一批返回后就停止，已处理的文件不会撤销。", stopped: "已停止：成功 {done}，失败 {failed}，未处理 {left}", stoppedShort: "已停止", failedShort: "已结束，失败 {n}，点开查看",
