@@ -38,6 +38,13 @@ export function summary(p: OpProgress): string {
     : t("ops.finished", { done: num(p.done), failed: num(p.failed) });
 }
 
+/** 总数算出来之前没有百分比，返回空串。 */
+export function percent(p: OpProgress): string {
+  if (p.listing || !p.total) return "";
+  const v = ((p.done + p.failed) / p.total) * 100;
+  return `${v.toFixed(v < 10 ? 2 : 1)}%`;
+}
+
 /** 每秒处理的文件数；采样不足 2 秒时返回 0（界面显示为估算中）。 */
 export function speed(job: OpJob): number {
   const a = job.samples[0];
