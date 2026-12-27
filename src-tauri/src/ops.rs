@@ -327,6 +327,8 @@ async fn run_delete(
     );
     sh.update(true, |p| {
         p.cancelled = cancel.is_cancelled() && (!listed || p.done + p.failed < p.total);
+        // 兜底：没停止却有对象没处理到，绝不能显示成全部完成
+        p.incomplete |= !p.cancelled && p.done + p.failed < p.total;
         p.retrying = 0;
         p.finished = true;
     });

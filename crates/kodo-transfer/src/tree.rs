@@ -33,11 +33,13 @@ pub enum TreeEvent {
     },
 }
 
-/// 列举 `root` 下、marker 之后、`hi` 之前的一段。
+/// 列举 `root` 下、marker 之后、`[lo, hi)` 内的一段。
 #[derive(Debug, Clone)]
 struct Range {
     root: String,
     marker: Option<String>,
+    /// S3 类平台的起始 marker 会稍微靠前，`lo` 之前的 key 属于上一段，要去掉
+    lo: Option<String>,
     hi: Option<String>,
     pages: u32,
 }
@@ -58,6 +60,7 @@ pub async fn list_tree(
         .map(|r| Range {
             root: r.clone(),
             marker: None,
+            lo: None,
             hi: None,
             pages: 0,
         })
@@ -130,6 +133,9 @@ async fn fetch(client: &Client, bucket: &str, r: &Range) -> Result<ListPage, Cli
 fn advance(client: &Client, mut r: Range, page: ListPage, idle: bool) -> (Vec<String>, Vec<Range>) {
     let mut keys: Vec<String> = page.objects.into_iter().map(|o| o.key).collect();
     let mut next = page.next_marker;
+    if let Some(lo) = &r.lo {
+        keys.retain(|k| k >= lo);
+    }
     if let Some(hi) = &r.hi {
         let before = keys.len();
         keys.retain(|k| k < hi);
@@ -188,16 +194,21 @@ fn split(r: &Range, at: &str, last: &str, marker_before: impl Fn(&str) -> String
             None => true,
         })
         .collect();
-    let part = |marker, hi| Range {
+    let part = |marker, lo, hi| Range {
         root: r.root.clone(),
         marker,
+        lo,
         hi,
         pages: 0,
     };
     let Some(b0) = bounds.first() else {
         return Vec::new();
     };
-    let mut out = vec![part(r.marker.clone(), Some(format!("{at}{b0}")))];
+    let mut out = vec![part(
+        r.marker.clone(),
+        r.lo.clone(),
+        Some(format!("{at}{b0}")),
+    )];
     for (i, lo) in bounds.iter().enumerate() {
         let hi = match bounds.get(i + 1) {
             Some(c) => Some(format!("{at}{c}")),
@@ -205,7 +216,8 @@ fn split(r: &Range, at: &str, last: &str, marker_before: impl Fn(&str) -> String
         };
         // 从 lo 的前一个字符开头的所有 key 之后开始，恰好等于 at+lo 的 key 也会列到
         let pred = char::from_u32(*lo as u32 - 1).unwrap_or(*lo);
-        out.push(part(Some(marker_before(&format!("{at}{pred}"))), hi));
+        let marker = marker_before(&format!("{at}{pred}"));
+        out.push(part(Some(marker), Some(format!("{at}{lo}")), hi));
     }
     out
 }
@@ -219,6 +231,7 @@ mod tests {
         let r = Range {
             root: "d/".into(),
             marker: Some("M".into()),
+            lo: None,
             hi: Some("d/ab5".into()),
             pages: 5,
         };
@@ -231,6 +244,8 @@ mod tests {
             got,
             [("M", "d/ab3"), (">d/ab2", "d/ab4"), (">d/ab3", "d/ab5")]
         );
+        let los: Vec<_> = p.iter().map(|r| r.lo.as_deref()).collect();
+        assert_eq!(los, [None, Some("d/ab3"), Some("d/ab4")]);
         assert!(split(&r, "d/ab", "d/ab", |k| k.into()).is_empty());
         assert!(split(&r, "d/ab", "d/ab4z", |k| k.into()).is_empty());
     }
