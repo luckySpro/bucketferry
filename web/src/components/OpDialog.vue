@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Modal from "./Modal.vue";
 import Icon from "./Icon.vue";
-import { call, listen, type OpKind, type OpProgress } from "../lib/api";
+import OpRunning from "./OpRunning.vue";
+import type { OpKind } from "../lib/api";
+import { dismissJob, isClean, startOp, type OpJob } from "../lib/ops";
 import { activeProfile, errText, toast } from "../lib/store";
 import { isQiniu, storageClasses } from "../lib/providers";
 import { baseName } from "../lib/format";
 
 const props = defineProps<{ op: OpKind["kind"]; keys: string[]; bucket: string; prefix: string }>();
-const emit = defineEmits<{ close: []; done: [] }>();
+const emit = defineEmits<{ close: []; done: []; background: [] }>();
 const { t } = useI18n();
 
 const first = props.keys[0] ?? "";
@@ -21,9 +23,8 @@ const storageClass = ref(classes.includes(1) ? 1 : classes[0]);
 const days = ref(1);
 const maxDays = isQiniu(activeProfile.value) ? 7 : 365;
 const confirmText = ref("");
-const progress = ref<OpProgress | null>(null);
-const jobId = ref<string | null>(null);
-const busy = computed(() => !!jobId.value && !progress.value?.finished);
+const job = ref<OpJob | null>(null);
+const starting = ref(false);
 const dirs = computed(() => props.keys.filter((k) => k.endsWith("/")).length);
 
 const title = computed(() => {
@@ -66,90 +67,82 @@ function buildOp(): OpKind {
   }
 }
 
-let unlisten: (() => void) | undefined;
+let unmounted = false;
 async function run() {
+  if (starting.value) return;
+  starting.value = true;
   try {
-    unlisten = await listen<OpProgress>("op-progress", (p) => {
-      if (p.job_id !== jobId.value) return;
-      progress.value = p;
-      if (p.finished) {
-        if (!p.failed) {
-          toast(t("ops.finished", { done: p.done, failed: p.failed }));
-          emit("done");
-        }
-      }
+    const j = await startOp({
+      title: title.value.replace(/[?？]$/, ""), profile: activeProfile.value!.id, bucket: props.bucket, keys: props.keys, op: buildOp(),
     });
-    jobId.value = await call<string>("objects_op", {
-      profile: activeProfile.value!.id, bucket: props.bucket, keys: props.keys, op: buildOp(),
-    });
+    if (unmounted) j.background = true;
+    else job.value = j;
   } catch (e) {
     toast(errText(e), "danger");
-    jobId.value = null;
+  } finally {
+    starting.value = false;
   }
 }
-onUnmounted(() => unlisten?.());
+
+// 全部成功直接收起；有失败或中途停止时留着结果给用户看
+watch(() => job.value && isClean(job.value.progress), (clean) => clean && emit("done"));
+
+function closeRunning() {
+  if (job.value?.progress.finished) emit("done");
+  else emit("background");
+}
+
+// 无论怎么离开这个弹窗，没做完的都交给侧栏继续显示
+onUnmounted(() => {
+  unmounted = true;
+  if (!job.value) return;
+  if (job.value.progress.finished) dismissJob(job.value.id);
+  else job.value.background = true;
+});
 </script>
 
 <template>
-  <Modal :title="title" :width="500" :locked="busy" @close="progress?.finished ? emit('done') : emit('close')">
-    <template v-if="!jobId">
-      <div v-if="op !== 'rename'" class="sel scroll">
-        <div v-for="k in keys.slice(0, 30)" :key="k" class="row"><Icon :name="k.endsWith('/') ? 'folder' : 'file'" :size="14" /><span class="ellipsis">{{ k }}</span></div>
-        <div v-if="keys.length > 30" class="muted">… {{ t("common.items", { n: keys.length - 30 }) }}</div>
-      </div>
+  <OpRunning v-if="job" :job="job" @close="closeRunning" />
+  <Modal v-else :title="title" :width="500" :locked="starting" @close="emit('close')">
+    <div v-if="op !== 'rename'" class="sel scroll">
+      <div v-for="k in keys.slice(0, 30)" :key="k" class="row"><Icon :name="k.endsWith('/') ? 'folder' : 'file'" :size="14" /><span class="ellipsis">{{ k }}</span></div>
+      <div v-if="keys.length > 30" class="muted">… {{ t("common.items", { n: keys.length - 30 }) }}</div>
+    </div>
 
-      <template v-if="op === 'delete'">
-        <div class="warnbox"><Icon name="alert" :size="16" /><span>{{ t("ops.deleteBody") }}</span></div>
-        <div v-if="needTyped" class="field">
-          <label>{{ t("ops.typeBucket", { name: bucket }) }}</label>
-          <input v-model="confirmText" class="input mono" :placeholder="bucket" />
-        </div>
-      </template>
-      <div v-else-if="op === 'move' || op === 'copy'" class="field">
-        <label>{{ t("ops.targetDir") }}</label>
-        <input v-model="target" class="input mono" />
-        <span class="hint">{{ t("ops.targetHint", { bucket }) }}</span>
-      </div>
-      <div v-else-if="op === 'rename'" class="field">
-        <label>{{ t("ops.newName") }}</label>
-        <input v-model="newName" class="input mono" @keydown.enter="valid && run()" />
-        <span v-if="isDir" class="hint">{{ t("ops.renameDirHint") }}</span>
-      </div>
-      <div v-else-if="op === 'change_type'" class="field">
-        <label>{{ t("files.type") }}</label>
-        <div class="seg wrap">
-          <button v-for="c in classes" :key="c" :class="{ on: storageClass === c }" @click="storageClass = c">{{ t(`storage.${c}`) }}</button>
-        </div>
-      </div>
-      <div v-else class="field">
-        <label>{{ t("ops.restoreDays") }}</label>
-        <input v-model.number="days" class="input" type="number" min="1" :max="maxDays" />
-        <span class="hint">{{ t(isQiniu(activeProfile) ? "ops.restoreHint" : "ops.restoreHintCloud") }}</span>
+    <template v-if="op === 'delete'">
+      <div class="warnbox"><Icon name="alert" :size="16" /><span>{{ t("ops.deleteBody") }}</span></div>
+      <div v-if="needTyped" class="field">
+        <label>{{ t("ops.typeBucket", { name: bucket }) }}</label>
+        <input v-model="confirmText" class="input mono" :placeholder="bucket" />
       </div>
     </template>
-
-    <template v-else>
-      <div class="prog">
-        <div class="row"><span v-if="progress?.listing" class="muted">{{ t("ops.listing") }}</span>
-          <span v-else class="num">{{ t("ops.progress", { done: (progress?.done ?? 0) + (progress?.failed ?? 0), total: progress?.total ?? 0 }) }}</span></div>
-        <div class="bar"><i :style="{ width: progress?.total ? (((progress.done + progress.failed) / progress.total) * 100).toFixed(1) + '%' : '4%' }" /></div>
-        <div v-if="progress?.finished" class="row" :class="progress.failed ? 'danger-t' : 'ok-t'">
-          <Icon :name="progress.failed ? 'alert' : 'check'" :size="15" />{{ t("ops.finished", { done: progress.done, failed: progress.failed }) }}
-        </div>
-        <div v-if="progress?.errors.length" class="errs scroll">
-          <div v-for="([k, m], i) in progress.errors" :key="i" class="err"><span class="mono ellipsis">{{ k }}</span><span class="muted">{{ m }}</span></div>
-        </div>
+    <div v-else-if="op === 'move' || op === 'copy'" class="field">
+      <label>{{ t("ops.targetDir") }}</label>
+      <input v-model="target" class="input mono" />
+      <span class="hint">{{ t("ops.targetHint", { bucket }) }}</span>
+    </div>
+    <div v-else-if="op === 'rename'" class="field">
+      <label>{{ t("ops.newName") }}</label>
+      <input v-model="newName" class="input mono" @keydown.enter="valid && run()" />
+      <span v-if="isDir" class="hint">{{ t("ops.renameDirHint") }}</span>
+    </div>
+    <div v-else-if="op === 'change_type'" class="field">
+      <label>{{ t("files.type") }}</label>
+      <div class="seg wrap">
+        <button v-for="c in classes" :key="c" :class="{ on: storageClass === c }" @click="storageClass = c">{{ t(`storage.${c}`) }}</button>
       </div>
-    </template>
+    </div>
+    <div v-else class="field">
+      <label>{{ t("ops.restoreDays") }}</label>
+      <input v-model.number="days" class="input" type="number" min="1" :max="maxDays" />
+      <span class="hint">{{ t(isQiniu(activeProfile) ? "ops.restoreHint" : "ops.restoreHintCloud") }}</span>
+    </div>
 
     <template #footer>
-      <template v-if="!jobId">
-        <button class="btn ghost" @click="emit('close')">{{ t("common.cancel") }}</button>
-        <button class="btn primary" :class="{ 'danger solid': op === 'delete' }" :disabled="!valid" @click="run">
-          {{ op === "delete" ? t("common.delete") : t("common.confirm") }}
-        </button>
-      </template>
-      <button v-else class="btn" :disabled="busy" @click="emit('done')">{{ t("common.close") }}</button>
+      <button class="btn ghost" :disabled="starting" @click="emit('close')">{{ t("common.cancel") }}</button>
+      <button class="btn primary" :class="{ 'danger solid': op === 'delete' }" :disabled="!valid || starting" @click="run">
+        {{ op === "delete" ? t("common.delete") : t("common.confirm") }}
+      </button>
     </template>
   </Modal>
 </template>
@@ -158,11 +151,4 @@ onUnmounted(() => unlisten?.());
 .sel { max-height: 140px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--inset); }
 .warnbox { display: flex; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-bg); color: var(--danger); font-size: 12px; }
 .seg.wrap { flex-wrap: wrap; }
-.prog { display: flex; flex-direction: column; gap: 10px; }
-.bar { height: 6px; border-radius: 3px; background: var(--inset); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
-.ok-t { color: var(--ok); }
-.danger-t { color: var(--danger); }
-.errs { max-height: 160px; display: flex; flex-direction: column; gap: 4px; }
-.err { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; font-size: 12px; }
 </style>

@@ -175,7 +175,7 @@ export type OpKind =
   | { kind: "restore"; days: number };
 
 export interface OpProgress {
-  job_id: string; total: number; done: number; failed: number; listing: boolean; finished: boolean; errors: [string, string][];
+  job_id: string; total: number; done: number; failed: number; listing: boolean; dir_index: number; dir_total: number; dir: string; finished: boolean; cancelled: boolean; incomplete: boolean; retrying: number; errors: [string, string][];
 }
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

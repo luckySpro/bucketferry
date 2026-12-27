@@ -136,6 +136,8 @@ function page(q: PageQuery): Page {
   return { items, total };
 }
 
+const cancelledJobs = new Set<string>();
+
 export async function demoInvoke(cmd: string, a: Record<string, any>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 60));
   switch (cmd) {
@@ -158,15 +160,31 @@ export async function demoInvoke(cmd: string, a: Record<string, any>): Promise<u
     case "object_text": return "# README\n\n这是演示文件内容。";
     case "objects_op": {
       const id = "job" + Date.now();
+      // 含目录时演示几千万个文件的长任务
+      const big = a.keys.some((k: string) => k.endsWith("/"));
+      const total = big ? 46_357_056 : a.keys.length * 40;
+      const step = big ? 1000 : 25;
       let done = 0;
-      const total = a.keys.length * 40;
+      const dirs = a.keys.filter((k: string) => k.endsWith("/"));
+      let ticks = 0;
       const timer = setInterval(() => {
-        done = Math.min(total, done + 25);
-        window.dispatchEvent(new CustomEvent("demo:op-progress", { detail: { job_id: id, total, done, failed: 0, listing: false, finished: done >= total, errors: [] } }));
-        if (done >= total) clearInterval(timer);
+        const cancelled = cancelledJobs.has(id);
+        // 先演示约 3 秒的列目录
+        if (big && ticks++ < 25) {
+          const i = Math.min(dirs.length - 1, Math.floor((ticks / 26) * dirs.length));
+          window.dispatchEvent(new CustomEvent("demo:op-progress", { detail: { job_id: id, total: ticks * 1_783_000, done: 0, failed: 0, listing: true, dir_index: i + 1, dir_total: dirs.length, dir: dirs[i], finished: cancelled, cancelled, incomplete: cancelled, retrying: 0, errors: [] } }));
+          if (cancelled) clearInterval(timer);
+          return;
+        }
+        if (!cancelled) done = Math.min(total, done + step);
+        const failed = big && done > 20_000 ? 1000 : 0;
+        const finished = cancelled || done >= total;
+        window.dispatchEvent(new CustomEvent("demo:op-progress", { detail: { job_id: id, total, done: done - failed, failed, listing: false, dir_index: 0, dir_total: 0, dir: "", finished, cancelled, incomplete: false, retrying: big && !finished && done > 40_000 && done < 60_000 ? 2 : 0, errors: failed ? [["azcopy/logs/0001.log 等 1000 个", "请求超时"]] : [] } }));
+        if (finished) clearInterval(timer);
       }, 120);
       return id;
     }
+    case "objects_op_cancel": cancelledJobs.add(a.jobId); return null;
     case "tasks_list": return tasks();
     case "task_summary": return tasks().find((t) => t.meta.id === a.id);
     case "task_page": return page(a.query);

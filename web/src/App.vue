@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import Icon from "./components/Icon.vue";
+import OpJobs from "./components/OpJobs.vue";
 import Toasts from "./components/Toasts.vue";
 import AccountSetup from "./views/AccountSetup.vue";
 import UpdateDialog from "./components/UpdateDialog.vue";
@@ -59,6 +60,7 @@ async function switchTo(id: string) {
         <div><Icon name="arrowDown" :size="13" /> {{ bytes(globalSpeed.down) }}{{ t("units.perSec") }}</div>
         <div><Icon name="arrowUp" :size="13" /> {{ bytes(globalSpeed.up) }}{{ t("units.perSec") }}</div>
       </div>
+      <OpJobs />
       <div class="spacer" />
       <div class="account" @click="menu = !menu" @keydown.enter="menu = !menu" tabindex="0" role="button">
         <div class="avatar"><Icon name="user" :size="14" /></div>

@@ -64,6 +64,8 @@ pub struct MockState {
     pub faults: RwLock<Faults>,
     pub uploads: RwLock<HashMap<String, UploadSession>>,
     pub stats: Stats,
+    /// 接下来几次批量请求照常执行，但返回 504（模拟响应丢失）。
+    pub batch_lost: AtomicU64,
     inflight: AtomicU64,
 }
 
@@ -98,6 +100,7 @@ impl MockState {
             faults: RwLock::new(Faults::default()),
             uploads: RwLock::new(HashMap::new()),
             stats: Stats::default(),
+            batch_lost: AtomicU64::new(0),
             inflight: AtomicU64::new(0),
         })
     }
@@ -345,6 +348,10 @@ async fn manage(
                     }
                 })
                 .collect();
+            if s.batch_lost.load(Ordering::SeqCst) > 0 {
+                s.batch_lost.fetch_sub(1, Ordering::SeqCst);
+                return err(504, "mock lost response");
+            }
             Json(Value::Array(results)).into_response()
         }
         (_, ps) => {
