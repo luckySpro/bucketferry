@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    deletingHint: "バックグラウンドで続行できます。終了や更新で中断されますが、再起動後に再開できます。削除済みのファイルは復元できません。", pendingTitle: "削除が完了していません", pendingOpen: "開いて再開または破棄", pendingBody: "前回の削除は中断されました（{n} 件を削除済み）。再開すると残りのファイルを調べ直し、削除済みのものは処理しません。", pendingWarn: "中断後にこれらのフォルダーへ追加されたファイルも削除されます。この操作は元に戻せません。", pendingResume: "削除を再開", pendingDiscard: "破棄して残りを保持", pendingAccount: "アカウント",
     stoppedIncomplete: "停止しました：成功 {done}、失敗 {failed}、残りは未処理", handled: "{n} 件処理済み", foundSoFar: "{n} 件検出、集計中", stoppedListing: "一覧取得中に停止しました。処理されたファイルはありません", incomplete: "一部のフォルダを一覧できず未完了です：成功 {done}、失敗 {failed}", incompleteShort: "未完了。クリックして確認",
     retrying: "ネットワークが不安定です。{n} 回目の再試行中…", found: "{n} 個のファイルを検出", succeeded: "成功", failed: "失敗", speed: "速度", eta: "残り時間", perSec: "{n} 個/秒", showErrors: "失敗の理由を表示",
     stop: "停止", stopping: "停止しています…", toBackground: "バックグラウンドで実行", runningHint: "バックグラウンドで続行できます。アプリを終了すると中断され、処理済みのファイルは元に戻りません。",

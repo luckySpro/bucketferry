@@ -174,6 +174,9 @@ export type OpKind =
   | { kind: "change_type"; storage_class: number }
   | { kind: "restore"; days: number };
 
+/** 被升级、退出或断电打断的删除；id 与批量操作的 job_id 相同。 */
+export interface PendingDelete { id: string; profile: string; bucket: string; keys: string[]; done: number; started_at: number }
+
 export interface OpProgress {
   job_id: string; total: number; done: number; failed: number; listing: boolean; dir_index: number; dir_total: number; dir: string; finished: boolean; cancelled: boolean; incomplete: boolean; retrying: number; errors: [string, string][];
 }

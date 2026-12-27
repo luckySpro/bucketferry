@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    deletingHint: "You can keep working while this runs in the background. Quitting or updating interrupts it, and you can resume after reopening. Deleted files cannot be recovered.", pendingTitle: "Deletion not finished", pendingOpen: "Open to resume or discard", pendingBody: "The last deletion was interrupted after {n} file(s). Resuming lists the remaining files again; deleted ones are not processed twice.", pendingWarn: "Files uploaded to these folders since the interruption will be deleted too. This cannot be undone.", pendingResume: "Resume deletion", pendingDiscard: "Discard, keep remaining files", pendingAccount: "Account",
     stoppedIncomplete: "Stopped: {done} succeeded, {failed} failed, the rest not processed", handled: "{n} processed", foundSoFar: "{n} found so far", stoppedListing: "Stopped while listing folders; no files were processed", incomplete: "Incomplete, some folders could not be fully listed: {done} succeeded, {failed} failed", incompleteShort: "Incomplete. Click for details",
     retrying: "Unstable network, retry {n} in progress…", found: "{n} files found", succeeded: "Succeeded", failed: "Failed", speed: "Speed", eta: "Time left", perSec: "{n}/s", showErrors: "Show failure reasons",
     stop: "Stop", stopping: "Stopping…", toBackground: "Run in background", runningHint: "You can keep working while this runs in the background. Quitting the app interrupts it; files already processed are not reverted.",

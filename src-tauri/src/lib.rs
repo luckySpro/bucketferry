@@ -1,6 +1,7 @@
 //! BucketFerry 云渡 桌面端：Tauri 命令即本地 API，所有输入在 Rust 端校验。
 
 mod ops;
+mod pending;
 mod profiles;
 mod settings;
 mod update;
@@ -31,7 +32,11 @@ pub struct AppState {
     mgr: Arc<TaskManager>,
     updater: update::Updater,
     ops: Arc<ops::OpJobs>,
+    pending: Arc<pending::PendingStore>,
 }
+
+/// 删除过程中保存“已删除个数”的间隔。
+const PENDING_SAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
 type R<T> = Result<T, String>;
 
@@ -136,7 +141,8 @@ fn profile_save(
 #[tauri::command]
 fn profile_delete(id: String, st: State<'_, AppState>) -> R<()> {
     st.clients.lock().remove(&id);
-    st.profiles.remove(&id)
+    st.profiles.remove(&id)?;
+    st.pending.remove_profile(&id)
 }
 
 #[tauri::command]
@@ -342,22 +348,88 @@ async fn objects_op(
     }
     let client = st.client(&profile)?;
     let job_id = uuid::Uuid::new_v4().simple().to_string();
+    if matches!(op, ops::OpKind::Delete) {
+        // 记不下来不影响删除本身，只是中断后不能一键继续
+        let _ = st.pending.add(pending::PendingDelete::new(
+            job_id.clone(),
+            profile,
+            bucket.clone(),
+            keys.clone(),
+        ));
+    }
+    spawn_op(app, &st, client, bucket, keys, op, job_id.clone(), 0)?;
+    Ok(job_id)
+}
+
+/// `done_before`：继续删除时，之前几次已经删掉的个数。
+#[allow(clippy::too_many_arguments)]
+fn spawn_op(
+    app: tauri::AppHandle,
+    st: &AppState,
+    client: Client,
+    bucket: String,
+    keys: Vec<String>,
+    op: ops::OpKind,
+    id: String,
+    done_before: u64,
+) -> R<()> {
     let jobs = st.ops.clone();
-    let cancel = jobs.register(&job_id);
-    let id = job_id.clone();
+    let pending = st.pending.clone();
+    let cancel = jobs.register(&id).ok_or("这个操作正在进行")?;
     tauri::async_runtime::spawn(async move {
+        let saved = Mutex::new(std::time::Instant::now());
         let emit = |p: &ops::OpProgress| {
+            let mut saved = saved.lock();
+            if p.finished || saved.elapsed() >= PENDING_SAVE_EVERY {
+                *saved = std::time::Instant::now();
+                let _ = pending.set_done(&p.job_id, done_before + p.done);
+            }
+            if p.finished {
+                // 用户主动停止时记录已经抹掉；这里仍是 cancelled 的是升级前被停下的，留着以便继续
+                if !p.cancelled {
+                    let _ = pending.remove(&p.job_id);
+                }
+                // 先注销再通知，界面收到后查询到的状态才是对的
+                jobs.finish(&p.job_id);
+            }
             let _ = app.emit("op-progress", p.clone());
         };
-        ops::run(emit, client, bucket, keys, op, id.clone(), cancel).await;
-        jobs.finish(&id);
+        ops::run(emit, client, bucket, keys, op, id, cancel).await;
     });
-    Ok(job_id)
+    Ok(())
+}
+
+/// 上次没做完的删除（升级、退出或断电时被打断），不含正在进行的。
+#[tauri::command]
+fn pending_deletes(st: State<'_, AppState>) -> Vec<pending::PendingDelete> {
+    let mut v = st.pending.list();
+    v.retain(|p| !st.ops.is_running(&p.id) && st.profiles.get(&p.profile).is_some());
+    v
+}
+
+/// 重新列一遍剩下的文件接着删，返回的 job_id 与记录的 id 相同。
+#[tauri::command]
+async fn pending_delete_resume(
+    app: tauri::AppHandle,
+    id: String,
+    st: State<'_, AppState>,
+) -> R<String> {
+    let p = st.pending.get(&id).ok_or("这条记录已经不在了")?;
+    let client = st.client(&p.profile)?;
+    let op = ops::OpKind::Delete;
+    spawn_op(app, &st, client, p.bucket, p.keys, op, id.clone(), p.done)?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn pending_delete_discard(id: String, st: State<'_, AppState>) -> R<()> {
+    st.pending.remove(&id)
 }
 
 /// 停止批量操作：当前这一批返回后就不再继续，已处理的不会撤销。
 #[tauri::command]
 fn objects_op_cancel(job_id: String, st: State<'_, AppState>) {
+    let _ = st.pending.remove(&job_id);
     st.ops.cancel(&job_id);
 }
 
@@ -748,6 +820,7 @@ pub fn run() {
                 mgr: mgr.clone(),
                 updater,
                 ops: Default::default(),
+                pending: Arc::new(pending::PendingStore::new(&dir)),
             });
             let mgr2 = mgr.clone();
             tauri::async_runtime::spawn(async move {
@@ -783,6 +856,9 @@ pub fn run() {
             object_text,
             objects_op,
             objects_op_cancel,
+            pending_deletes,
+            pending_delete_resume,
+            pending_delete_discard,
             tasks_list,
             task_summary,
             task_create_download,
