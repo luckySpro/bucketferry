@@ -128,7 +128,8 @@ jobs:
           tauriScript: npx --prefix ../web tauri
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }} ${{ steps.updcfg.outputs.args }}
-          includeUpdaterJson: ${{ steps.updcfg.outputs.args != '' }}
+          # latest.json 由 publish 统一生成：各平台并行改写会互相覆盖，或因文件刚被别的任务删掉而失败
+          includeUpdaterJson: false
           # 打 DMG 偶尔因 “Resource busy” 失败，重试只需重新打包
           retryAttempts: 2
       - name: Verify signature (macOS)
@@ -214,8 +215,7 @@ jobs:
               --data-binary @"$f" \
               "https://uploads.github.com/repos/${{ github.repository }}/releases/${{ needs.prepare.outputs.release_id }}/assets?name=$f"
           done
-      # 各平台并行构建时都会改写 latest.json，后写的会盖掉先写的，偶尔丢掉几个平台。
-      # 全部构建完后按签名文件重新生成一份完整的；缺任何平台就失败，不会公开
+      # 全部构建完后按签名文件生成；缺任何平台就失败，不会公开
       - name: Complete latest.json
         env:
           GH_TOKEN: ${{ github.token }}
