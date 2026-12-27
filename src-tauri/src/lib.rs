@@ -663,8 +663,11 @@ async fn update_install(
             return Err(format!("下载升级包失败：{}", errors.join("；")));
         };
         let _ = on_event.send(UpdateProgress::Finished);
-        // 升级包已就绪才停批量操作，检查或下载失败时不受影响；等已发出的请求返回（单个请求超时 60 秒）
-        st.ops.stop_all(std::time::Duration::from_secs(70)).await;
+        // 升级包已就绪才停批量操作，检查或下载失败时不受影响。S3 兼容平台一批里可能有
+        // 很多大文件复制，等不完就不装，避免中途被杀
+        if !st.ops.stop_all(std::time::Duration::from_secs(70)).await {
+            return Err("批量操作正在收尾，请等它停止后再升级".into());
+        }
         // Windows 上安装程序会接管并关闭本程序，装完自动重新打开
         update
             .install(bytes)

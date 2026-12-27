@@ -35,15 +35,22 @@ impl OpJobs {
         }
     }
 
-    /// 停止全部操作，并等已发出的请求返回；最多等 `limit`。
-    pub async fn stop_all(&self, limit: Duration) {
-        self.0.lock().values().for_each(|t| t.cancel());
+    /// 停止全部操作，并等已发出的请求返回；最多等 `limit`，到时仍没停完返回 false。
+    pub async fn stop_all(&self, limit: Duration) -> bool {
         let idle = async {
-            while !self.0.lock().is_empty() {
+            loop {
+                {
+                    let jobs = self.0.lock();
+                    if jobs.is_empty() {
+                        break;
+                    }
+                    // 每轮都取消一遍，等待期间新开始的也会停
+                    jobs.values().for_each(|t| t.cancel());
+                }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         };
-        let _ = tokio::time::timeout(limit, idle).await;
+        tokio::time::timeout(limit, idle).await.is_ok()
     }
 }
 
@@ -476,8 +483,9 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(50)).await;
             j.finish("j");
         });
-        jobs.stop_all(Duration::from_secs(5)).await;
-        assert!(jobs.0.lock().is_empty());
+        assert!(jobs.stop_all(Duration::from_secs(5)).await);
+        jobs.register("stuck");
+        assert!(!jobs.stop_all(Duration::from_millis(50)).await);
     }
 
     /// 移动不能盲目重试，结果不确定时如实报告失败。

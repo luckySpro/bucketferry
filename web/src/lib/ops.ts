@@ -31,7 +31,8 @@ export const isClean = (p: OpProgress) => p.finished && !p.cancelled && !p.faile
 export function summary(p: OpProgress): string {
   const { t } = i18n.global;
   // 目录没列完时总数未知，不报“未处理”的数量
-  if (p.incomplete) return t(p.cancelled ? "ops.stoppedListing" : "ops.incomplete", { done: num(p.done), failed: num(p.failed) });
+  if (p.incomplete && p.cancelled && !p.done && !p.failed) return t("ops.stoppedListing");
+  if (p.incomplete) return t(p.cancelled ? "ops.stoppedIncomplete" : "ops.incomplete", { done: num(p.done), failed: num(p.failed) });
   return p.cancelled
     ? t("ops.stopped", { done: num(p.done), failed: num(p.failed), left: num(p.total - p.done - p.failed) })
     : t("ops.finished", { done: num(p.done), failed: num(p.failed) });
