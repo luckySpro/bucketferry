@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    stoppedListing: "一覧取得中に停止しました。処理されたファイルはありません", incomplete: "一部のフォルダを一覧できず未完了です：成功 {done}、失敗 {failed}", incompleteShort: "未完了。クリックして確認",
     retrying: "ネットワークが不安定です。{n} 回目の再試行中…", found: "{n} 個のファイルを検出", succeeded: "成功", failed: "失敗", speed: "速度", eta: "残り時間", perSec: "{n} 個/秒", showErrors: "失敗の理由を表示",
     stop: "停止", stopping: "停止しています…", toBackground: "バックグラウンドで実行", runningHint: "バックグラウンドで続行できます。アプリを終了すると中断され、処理済みのファイルは元に戻りません。",
     stoppingHint: "現在のバッチが返り次第停止します。処理済みのファイルは元に戻りません。", stopped: "停止しました：成功 {done}、失敗 {failed}、未処理 {left}", stoppedShort: "停止しました", failedShort: "終了、失敗 {n}。クリックして確認",
@@ -99,7 +100,7 @@ export default {
     deleteTitle: "{n} 項目を削除しますか？", deleteBody: "フォルダは中身ごと削除されます。元に戻せません。",
     moveTitle: "{n} 項目を移動", copyTitle: "{n} 項目をコピー", targetDir: "移動先フォルダ（例：photos/2024/）",
     renameTitle: "名前を変更", newName: "新しい名前", changeTypeTitle: "{n} 項目のストレージクラスを変更", restoreTitle: "{n} 項目を復元",
-    restoreDays: "復元の有効期間（日）", listing: "フォルダを展開中…",
+    restoreDays: "復元の有効期間（日）", listing: "対象ファイルを確認中…",
     finished: "完了：成功 {done}、失敗 {failed}", linkTitle: "ダウンロードリンクを取得", expires: "有効期限", linkHint: "プライベートリンクには署名が含まれ、期限後は無効になります。",
     hours: "{n} 時間", days: "{n} 日",
   },

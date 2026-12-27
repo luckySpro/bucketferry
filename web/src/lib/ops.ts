@@ -26,10 +26,12 @@ const finishedCbs = new Set<(job: OpJob) => void>();
 let listening: Promise<unknown> | undefined;
 
 /** 全部成功：没有失败、没有报错，也不是中途停止。 */
-export const isClean = (p: OpProgress) => p.finished && !p.cancelled && !p.failed && !p.errors.length;
+export const isClean = (p: OpProgress) => p.finished && !p.cancelled && !p.failed && !p.incomplete && !p.errors.length;
 
 export function summary(p: OpProgress): string {
   const { t } = i18n.global;
+  // 目录没列完时总数未知，不报“未处理”的数量
+  if (p.incomplete) return t(p.cancelled ? "ops.stoppedListing" : "ops.incomplete", { done: num(p.done), failed: num(p.failed) });
   return p.cancelled
     ? t("ops.stopped", { done: num(p.done), failed: num(p.failed), left: num(p.total - p.done - p.failed) })
     : t("ops.finished", { done: num(p.done), failed: num(p.failed) });
@@ -75,7 +77,7 @@ export async function startOp(a: { title: string; profile: string; bucket: strin
   const id = await call<string>("objects_op", { profile: a.profile, bucket: a.bucket, keys: a.keys, op: a.op });
   opJobs.push({
     id, title: a.title, bucket: a.bucket, background: false, stopping: false, samples: [],
-    progress: { job_id: id, total: 0, done: 0, failed: 0, listing: true, finished: false, cancelled: false, retrying: 0, errors: [] },
+    progress: { job_id: id, total: 0, done: 0, failed: 0, listing: true, dir_index: 0, dir_total: 0, dir: "", finished: false, cancelled: false, incomplete: false, retrying: 0, errors: [] },
   });
   const job = opJobs[opJobs.length - 1];
   const p = early.get(id);

@@ -13,9 +13,9 @@ const open = computed(() => backgroundJobs.value.find((j) => j.id === openId.val
 
 function status(j: OpJob) {
   const p = j.progress;
-  if (p.finished) return t(p.cancelled ? "ops.stoppedShort" : "ops.failedShort", { n: num(p.failed) });
+  if (p.finished) return t(p.cancelled ? "ops.stoppedShort" : p.incomplete ? "ops.incompleteShort" : "ops.failedShort", { n: num(p.failed) });
   if (j.stopping) return t("ops.stopping");
-  if (p.listing) return t("ops.listing");
+  if (p.listing) return t("ops.found", { n: num(p.total) });
   return `${num(p.done + p.failed)} / ${num(p.total)}`;
 }
 function close(j: OpJob) {

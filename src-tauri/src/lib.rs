@@ -580,7 +580,6 @@ async fn update_install(
     on_event: tauri::ipc::Channel<UpdateProgress>,
     st: State<'_, AppState>,
 ) -> R<()> {
-    st.ops.cancel_all();
     st.mgr.pause_all();
     // 暂停有收尾上限，这里再兜底：目标盘卡死时也不让升级一直等下去
     for t in st.mgr.list() {
@@ -664,6 +663,8 @@ async fn update_install(
             return Err(format!("下载升级包失败：{}", errors.join("；")));
         };
         let _ = on_event.send(UpdateProgress::Finished);
+        // 升级包已就绪才停批量操作，检查或下载失败时不受影响；等已发出的请求返回（单个请求超时 60 秒）
+        st.ops.stop_all(std::time::Duration::from_secs(70)).await;
         // Windows 上安装程序会接管并关闭本程序，装完自动重新打开
         update
             .install(bytes)

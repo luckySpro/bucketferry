@@ -35,8 +35,15 @@ impl OpJobs {
         }
     }
 
-    pub fn cancel_all(&self) {
+    /// 停止全部操作，并等已发出的请求返回；最多等 `limit`。
+    pub async fn stop_all(&self, limit: Duration) {
         self.0.lock().values().for_each(|t| t.cancel());
+        let idle = async {
+            while !self.0.lock().is_empty() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        let _ = tokio::time::timeout(limit, idle).await;
     }
 }
 
@@ -72,9 +79,15 @@ pub struct OpProgress {
     pub done: u64,
     pub failed: u64,
     pub listing: bool,
+    /// 正在列举第几个目录、共几个、目录名（只在 `listing` 时有意义）
+    pub dir_index: usize,
+    pub dir_total: usize,
+    pub dir: String,
     pub finished: bool,
     /// 用户中途停止，`total - done - failed` 个对象没有处理
     pub cancelled: bool,
+    /// 有目录没有列完，`total` 不是全部对象
+    pub incomplete: bool,
     /// 正在进行第几次重试，0 表示没有在重试
     pub retrying: u32,
     pub errors: Vec<(String, String)>,
@@ -97,9 +110,14 @@ async fn backoff(attempt: u32, cancel: &CancellationToken) -> bool {
 }
 
 /// 请求超时或断线时服务端可能已经执行过，只有删除重做一遍结果不变；
-/// 限流表示没有执行，什么操作都可以重试。
+/// 限流表示没有执行，可以重试。移动和重命名除外：S3 兼容平台上是先复制再删除，
+/// 限流可能发生在复制之后，重做会因为目标已存在而失败。
 fn can_retry(op: &OpKind, e: &ClientError) -> bool {
-    matches!(e, ClientError::Throttled(_)) || (matches!(op, OpKind::Delete) && e.is_retryable())
+    match op {
+        OpKind::Delete => e.is_retryable(),
+        OpKind::Move { .. } | OpKind::Rename { .. } => false,
+        _ => matches!(e, ClientError::Throttled(_)),
+    }
 }
 
 /// 执行一批并把结果计入进度，可重试的失败只重试失败的那部分。
@@ -189,6 +207,7 @@ pub async fn run(
     let mut prog = OpProgress {
         job_id,
         listing: true,
+        dir_total: keys.iter().filter(|k| k.ends_with('/')).count(),
         ..Default::default()
     };
     emit(&prog);
@@ -202,11 +221,17 @@ pub async fn run(
             kodo_core::path::download_base_prefix(k)
         };
         if k.ends_with('/') {
+            prog.dir_index += 1;
+            prog.dir = k.clone();
+            emit(&prog);
             let mut marker: Option<String> = None;
             let mut attempt = 1;
             loop {
                 let page = tokio::select! {
-                    _ = cancel.cancelled() => break 'expand,
+                    _ = cancel.cancelled() => {
+                        prog.incomplete = true;
+                        break 'expand;
+                    }
                     r = client.list(&bucket, k, false, marker.as_deref(), 1000) => r,
                 };
                 match page {
@@ -227,11 +252,13 @@ pub async fn run(
                         prog.retrying = attempt;
                         emit(&prog);
                         if !backoff(attempt, &cancel).await {
+                            prog.incomplete = true;
                             break 'expand;
                         }
                         attempt += 1;
                     }
                     Err(e) => {
+                        prog.incomplete = true;
                         prog.push_error(k.clone(), e.to_string());
                         break;
                     }
@@ -374,11 +401,12 @@ mod tests {
         let t = cancel.clone();
         let p = go(c, OpKind::Delete, cancel, move |p| {
             if p.listing && p.total >= 1000 {
+                assert_eq!((p.dir_index, p.dir_total, p.dir.as_str()), (1, 1, "d/"));
                 t.cancel();
             }
         })
         .await;
-        assert!(p.cancelled);
+        assert!(p.cancelled && p.incomplete);
         assert_eq!(p.done, 0);
         assert_eq!(m.state.object_count("b"), 3500);
     }
@@ -398,6 +426,58 @@ mod tests {
         assert_eq!((p.done, p.failed), (1500, 0));
         assert!(p.errors.is_empty());
         assert_eq!(m.state.object_count("b"), 0);
+    }
+
+    /// 目录没列完时要标出来，不能看起来像全部完成。
+    #[tokio::test]
+    async fn listing_failure_is_reported() {
+        let (_m, c) = setup(1).await;
+        let last = Mutex::new(OpProgress::default());
+        let emit = |p: &OpProgress| *last.lock() = p.clone();
+        let (keys, cancel) = (vec!["d/".to_string()], CancellationToken::new());
+        run(
+            emit,
+            c,
+            "missing".into(),
+            keys,
+            OpKind::Delete,
+            "j".into(),
+            cancel,
+        )
+        .await;
+        let p = last.lock().clone();
+        assert!(p.finished && p.incomplete && !p.cancelled);
+        assert_eq!(p.errors.len(), 1);
+    }
+
+    #[test]
+    fn moves_are_never_retried() {
+        let e = ClientError::Throttled(503);
+        let to = || "e/".to_string();
+        assert!(!can_retry(&OpKind::Rename { to: to() }, &e));
+        assert!(!can_retry(
+            &OpKind::Move {
+                to_prefix: Some(to()),
+                to_key: None
+            },
+            &e
+        ));
+        assert!(can_retry(&OpKind::Restore { days: 1 }, &e));
+        assert!(can_retry(&OpKind::Delete, &ClientError::Timeout));
+    }
+
+    #[tokio::test]
+    async fn stop_all_waits_for_jobs() {
+        let jobs = std::sync::Arc::new(OpJobs::default());
+        let token = jobs.register("j");
+        let j = jobs.clone();
+        tokio::spawn(async move {
+            token.cancelled().await;
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            j.finish("j");
+        });
+        jobs.stop_all(Duration::from_secs(5)).await;
+        assert!(jobs.0.lock().is_empty());
     }
 
     /// 移动不能盲目重试，结果不确定时如实报告失败。

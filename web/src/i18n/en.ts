@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    stoppedListing: "Stopped while listing folders; no files were processed", incomplete: "Incomplete, some folders could not be fully listed: {done} succeeded, {failed} failed", incompleteShort: "Incomplete. Click for details",
     retrying: "Unstable network, retry {n} in progress…", found: "{n} files found", succeeded: "Succeeded", failed: "Failed", speed: "Speed", eta: "Time left", perSec: "{n}/s", showErrors: "Show failure reasons",
     stop: "Stop", stopping: "Stopping…", toBackground: "Run in background", runningHint: "You can keep working while this runs in the background. Quitting the app interrupts it; files already processed are not reverted.",
     stoppingHint: "Stops once the current batch returns. Files already processed are not reverted.", stopped: "Stopped: {done} succeeded, {failed} failed, {left} not processed", stoppedShort: "Stopped", failedShort: "Finished with {n} failed. Click for details",
@@ -99,7 +100,7 @@ export default {
     deleteTitle: "Delete {n} items?", deleteBody: "Folders are deleted with everything inside. This cannot be undone.",
     moveTitle: "Move {n} items", copyTitle: "Copy {n} items", targetDir: "Target folder (e.g. photos/2024/)",
     renameTitle: "Rename", newName: "New name", changeTypeTitle: "Change storage class of {n} items", restoreTitle: "Restore {n} items",
-    restoreDays: "Keep restored for (days)", listing: "Expanding folders…",
+    restoreDays: "Keep restored for (days)", listing: "Finding files…",
     finished: "Done: {done} succeeded, {failed} failed", linkTitle: "Get download link", expires: "Expires in", linkHint: "Private links contain a signature and stop working after they expire.",
     hours: "{n} h", days: "{n} days",
   },

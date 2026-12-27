@@ -27,7 +27,8 @@ const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value /
       </div>
       <div v-else-if="p.listing">
         <div class="big">{{ t("ops.listing") }}</div>
-        <div class="muted num">{{ t("ops.found", { n: num(p.total) }) }}</div>
+        <div class="num">{{ t("ops.found", { n: num(p.total) }) }}</div>
+        <div v-if="p.dir" class="where muted"><span class="num">{{ p.dir_index }} / {{ p.dir_total }}</span><Icon name="folder" :size="13" /><span class="mono ellipsis" :title="p.dir">{{ p.dir }}</span></div>
       </div>
       <div v-else class="headline">
         <span class="big num">{{ pct.toFixed(pct < 10 ? 2 : 1) }}%</span>

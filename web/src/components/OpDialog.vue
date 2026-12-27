@@ -103,7 +103,7 @@ onUnmounted(() => {
 
 <template>
   <OpRunning v-if="job" :job="job" @close="closeRunning" />
-  <Modal v-else :title="title" :width="500" @close="emit('close')">
+  <Modal v-else :title="title" :width="500" :locked="starting" @close="emit('close')">
     <div v-if="op !== 'rename'" class="sel scroll">
       <div v-for="k in keys.slice(0, 30)" :key="k" class="row"><Icon :name="k.endsWith('/') ? 'folder' : 'file'" :size="14" /><span class="ellipsis">{{ k }}</span></div>
       <div v-if="keys.length > 30" class="muted">… {{ t("common.items", { n: keys.length - 30 }) }}</div>
@@ -139,7 +139,7 @@ onUnmounted(() => {
     </div>
 
     <template #footer>
-      <button class="btn ghost" @click="emit('close')">{{ t("common.cancel") }}</button>
+      <button class="btn ghost" :disabled="starting" @click="emit('close')">{{ t("common.cancel") }}</button>
       <button class="btn primary" :class="{ 'danger solid': op === 'delete' }" :disabled="!valid || starting" @click="run">
         {{ op === "delete" ? t("common.delete") : t("common.confirm") }}
       </button>

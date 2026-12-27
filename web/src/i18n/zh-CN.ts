@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    stoppedListing: "列目录时已停止，没有处理任何文件", incomplete: "有目录没有列完，结果不完整：成功 {done}，失败 {failed}", incompleteShort: "未全部完成，点开查看",
     retrying: "网络不稳定，正在进行第 {n} 次重试…", found: "已找到 {n} 个文件", succeeded: "成功", failed: "失败", speed: "速度", eta: "预计剩余", perSec: "{n} 个/秒", showErrors: "查看失败原因",
     stop: "停止", stopping: "正在停止…", toBackground: "转到后台", runningHint: "可以转到后台继续使用。退出应用会中断操作，已处理的文件不会撤销。",
     stoppingHint: "等当前这一批返回后就停止，已处理的文件不会撤销。", stopped: "已停止：成功 {done}，失败 {failed}，未处理 {left}", stoppedShort: "已停止", failedShort: "已结束，失败 {n}，点开查看",
@@ -99,7 +100,7 @@ export default {
     deleteTitle: "删除 {n} 项？", deleteBody: "目录会连同其中所有文件一起删除，此操作不可恢复。",
     moveTitle: "移动 {n} 项", copyTitle: "复制 {n} 项", targetDir: "目标目录（如 photos/2024/）",
     renameTitle: "重命名", newName: "新名称", changeTypeTitle: "修改 {n} 项的存储类型", restoreTitle: "解冻 {n} 项",
-    restoreDays: "解冻有效期（天）", listing: "正在展开目录…",
+    restoreDays: "解冻有效期（天）", listing: "正在统计要处理的文件…",
     finished: "完成：成功 {done}，失败 {failed}", linkTitle: "获取下载链接", expires: "有效期", linkHint: "私有空间链接包含签名，过期后失效。",
     hours: "{n} 小时", days: "{n} 天",
   },

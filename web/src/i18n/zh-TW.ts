@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    stoppedListing: "列目錄時已停止，沒有處理任何檔案", incomplete: "有目錄沒有列完，結果不完整：成功 {done}，失敗 {failed}", incompleteShort: "未全部完成，點開查看",
     retrying: "網路不穩定，正在進行第 {n} 次重試…", found: "已找到 {n} 個檔案", succeeded: "成功", failed: "失敗", speed: "速度", eta: "預計剩餘", perSec: "{n} 個/秒", showErrors: "查看失敗原因",
     stop: "停止", stopping: "正在停止…", toBackground: "轉到背景", runningHint: "可以轉到背景繼續使用。結束應用會中斷操作，已處理的檔案不會復原。",
     stoppingHint: "等目前這一批返回後就停止，已處理的檔案不會復原。", stopped: "已停止：成功 {done}，失敗 {failed}，未處理 {left}", stoppedShort: "已停止", failedShort: "已結束，失敗 {n}，點開查看",
@@ -99,7 +100,7 @@ export default {
     deleteTitle: "刪除 {n} 項？", deleteBody: "目錄會連同其中所有檔案一起刪除，此操作不可恢復。",
     moveTitle: "移動 {n} 項", copyTitle: "複製 {n} 項", targetDir: "目標目錄（如 photos/2024/）",
     renameTitle: "重新命名", newName: "新名稱", changeTypeTitle: "修改 {n} 項的儲存型別", restoreTitle: "解凍 {n} 項",
-    restoreDays: "解凍有效期（天）", listing: "正在展開目錄…",
+    restoreDays: "解凍有效期（天）", listing: "正在統計要處理的檔案…",
     finished: "完成：成功 {done}，失敗 {failed}", linkTitle: "獲取下載連結", expires: "有效期", linkHint: "私有空間連結包含簽名，過期後失效。",
     hours: "{n} 小時", days: "{n} 天",
   },
