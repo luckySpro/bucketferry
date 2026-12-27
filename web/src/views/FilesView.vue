@@ -10,6 +10,7 @@ import LinkDialog from "../components/LinkDialog.vue";
 import BucketDialog from "../components/BucketDialog.vue";
 import { call, isTauri, pickFiles, type BucketInfo, type ListPage, type OpKind, type RemoteObject } from "../lib/api";
 import { activeProfile, errText, store, toast } from "../lib/store";
+import { onOpFinished } from "../lib/ops";
 import { isFrozen, storageClasses } from "../lib/providers";
 import { baseName, bytes, date } from "../lib/format";
 
@@ -210,9 +211,20 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onKey);
   window.removeEventListener("click", closeMenu);
   unlistenDrop?.();
+  offOpFinished();
 });
 function closeMenu() {
   rowMenu.value = null;
+}
+
+// 后台的批量操作做完后刷新当前目录；用户正在选择或开着弹窗时不打断
+const offOpFinished = onOpFinished((job) => {
+  if (job.background && job.bucket === store.bucket && !selected.value.size && !dialog.value) load(true);
+});
+
+function onOpBackground() {
+  dialog.value = null;
+  selected.value = new Set();
 }
 
 function onOpDone() {
@@ -335,7 +347,7 @@ function onOpDone() {
 
     <DownloadDialog v-if="dialog?.type === 'download'" :keys="dialog.keys" :bucket="store.bucket" :region="currentBucket?.region ?? ''" @close="dialog = null" />
     <UploadDialog v-if="dialog?.type === 'upload'" :paths="dialog.paths" :bucket="store.bucket" :prefix="store.prefix" :region="currentBucket?.region ?? ''" @close="dialog = null" />
-    <OpDialog v-if="dialog?.type === 'op'" :op="dialog.op" :keys="dialog.keys" :bucket="store.bucket" :prefix="store.prefix" @close="dialog = null" @done="onOpDone" />
+    <OpDialog v-if="dialog?.type === 'op'" :op="dialog.op" :keys="dialog.keys" :bucket="store.bucket" :prefix="store.prefix" @close="dialog = null" @done="onOpDone" @background="onOpBackground" />
     <LinkDialog v-if="dialog?.type === 'link'" :bucket="store.bucket" :object-key="dialog.key" @close="dialog = null" />
     <BucketDialog v-if="dialog?.type === 'bucket'" :mode="dialog.mode" :bucket="store.bucket" :prefix="store.prefix" :info="currentBucket" @close="dialog = null"
       @done="(reload: string) => { dialog = null; reload === 'buckets' ? loadBuckets() : load(true); }" />
