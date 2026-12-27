@@ -39,6 +39,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": { "signingIdentity": "-" },
     "windows": {
       "webviewInstallMode": { "type": "offlineInstaller" },
       "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }

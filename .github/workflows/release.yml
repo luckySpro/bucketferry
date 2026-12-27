@@ -129,6 +129,20 @@ jobs:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }} ${{ steps.updcfg.outputs.args }}
           includeUpdaterJson: ${{ steps.updcfg.outputs.args != '' }}
+          # 打 DMG 偶尔因 “Resource busy” 失败，重试只需重新打包
+          retryAttempts: 2
+      - name: Verify signature (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # DMG 和升级包里的 App 都要有完整签名，否则下载后打不开
+          b=target/${{ matrix.target }}/release/bundle
+          mkdir -p "$RUNNER_TEMP/upd" "$RUNNER_TEMP/dmg"
+          tar xzf "$b"/macos/*.app.tar.gz -C "$RUNNER_TEMP/upd"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$b"/dmg/*.dmg
+          for app in "$RUNNER_TEMP"/upd/*.app "$RUNNER_TEMP"/dmg/*.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep '^Sealed Resources version'
+          done
 
   cli:
     needs: prepare

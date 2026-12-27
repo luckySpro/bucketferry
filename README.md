@@ -108,7 +108,9 @@ scripts/stress-million.sh                    # 百万文件压测（先 cargo bu
 - 仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（及 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）：`npx tauri signer generate` 生成，私钥另行备份
 - 仓库 Variable `TAURI_UPDATER_PUBKEY`：对应公钥
 
-两者未配置时仍会产出安装包，但不带升级能力。macOS 签名公证、Windows 代码签名尚未配置。
+两者未配置时仍会产出安装包，但不带升级能力。macOS 使用 ad-hoc 签名，没有 Apple 公证；Windows 代码签名尚未配置。
+
+macOS 首次打开会提示无法验证开发者：点“完成”，再到“系统设置 → 隐私与安全性”底部点“仍要打开”。v0.2.0 及更早的包没有签名，会提示“已损坏”，需要先运行 `xattr -cr /Applications/BucketFerry.app`。
 
 ## 许可
 

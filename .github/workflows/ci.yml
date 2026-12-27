@@ -64,6 +64,19 @@ jobs:
       - name: tauri build (unsigned smoke)
         working-directory: src-tauri
         run: npx --prefix ../web tauri build ${{ matrix.args }}
+      # 没有开发者证书时用 ad-hoc 签名：整个 App 不签的话，macOS 会提示“已损坏”，
+      # 设置里也不会出现“仍要打开”
+      - name: Verify signature and launch (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app=target/aarch64-apple-darwin/release/bundle/macos/BucketFerry.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee sign.txt
+          grep -q '^Sealed Resources version' sign.txt
+          "$app/Contents/MacOS/rustkodo-app" & pid=$!
+          sleep 8
+          kill -0 $pid
+          kill $pid
       # 改名后的升级：先装改名前的最后一版，再按应用内升级的参数装新版，
       # 确认旧版被清掉、快捷方式还在、数据目录没有动
       - name: Upgrade from RustKodo Browser (Windows)
