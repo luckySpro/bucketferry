@@ -31,10 +31,19 @@ const MAX_ERRORS: usize = 200;
 pub struct OpJobs(Mutex<HashMap<String, CancellationToken>>);
 
 impl OpJobs {
-    pub fn register(&self, id: &str) -> CancellationToken {
+    /// 同一个 id 已经在运行时返回 None。
+    pub fn register(&self, id: &str) -> Option<CancellationToken> {
+        let mut jobs = self.0.lock();
+        if jobs.contains_key(id) {
+            return None;
+        }
         let token = CancellationToken::new();
-        self.0.lock().insert(id.to_string(), token.clone());
-        token
+        jobs.insert(id.to_string(), token.clone());
+        Some(token)
+    }
+
+    pub fn is_running(&self, id: &str) -> bool {
+        self.0.lock().contains_key(id)
     }
 
     pub fn finish(&self, id: &str) {
@@ -605,6 +614,7 @@ mod tests {
     #[tokio::test]
     async fn stop_keeps_the_rest() {
         let (m, c) = setup(60_000).await;
+        let c2 = c.clone();
         m.state.faults.write().latency_ms = 20;
         let cancel = CancellationToken::new();
         let t = cancel.clone();
@@ -617,6 +627,12 @@ mod tests {
         assert!(p.cancelled);
         assert!(p.done >= 1000 && p.done < 60_000 && p.failed == 0);
         assert_eq!(m.state.object_count("b") as u64, 60_000 - p.done);
+        // 中断后用同样的选择再来一次，正好删掉剩下的
+        let left = 60_000 - p.done;
+        m.state.faults.write().latency_ms = 0;
+        let p = go(c2, OpKind::Delete, CancellationToken::new(), |_| {}).await;
+        assert_eq!((p.done, p.failed, p.cancelled), (left, 0, false));
+        assert_eq!(m.state.object_count("b"), 0);
     }
 
     #[tokio::test]
@@ -732,7 +748,7 @@ mod tests {
     #[tokio::test]
     async fn stop_all_waits_for_jobs() {
         let jobs = std::sync::Arc::new(OpJobs::default());
-        let token = jobs.register("j");
+        let token = jobs.register("j").unwrap();
         let j = jobs.clone();
         tokio::spawn(async move {
             token.cancelled().await;
@@ -740,7 +756,7 @@ mod tests {
             j.finish("j");
         });
         assert!(jobs.stop_all(Duration::from_secs(5)).await);
-        jobs.register("stuck");
+        jobs.register("stuck").unwrap();
         assert!(!jobs.stop_all(Duration::from_millis(50)).await);
     }
 

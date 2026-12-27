@@ -1,6 +1,6 @@
 // 批量操作（删除/移动/复制等）的全局状态：弹窗关掉、切换页面后仍继续，并能随时停止。
-import { computed, reactive } from "vue";
-import { call, listen, type OpKind, type OpProgress } from "./api";
+import { computed, reactive, ref } from "vue";
+import { call, listen, type OpKind, type OpProgress, type PendingDelete } from "./api";
 import { errText, toast } from "./store";
 import { num } from "./format";
 import { i18n } from "../i18n";
@@ -8,6 +8,7 @@ import { i18n } from "../i18n";
 export interface OpJob {
   id: string;
   title: string;
+  kind: OpKind["kind"];
   bucket: string;
   progress: OpProgress;
   /** 没有弹窗在显示它，由侧栏卡片接管 */
@@ -19,6 +20,9 @@ export interface OpJob {
 
 export const opJobs = reactive<OpJob[]>([]);
 export const backgroundJobs = computed(() => opJobs.filter((j) => j.background));
+
+/** 被打断、可以继续的删除 */
+export const pendingDeletes = ref<PendingDelete[]>([]);
 
 /** 事件可能比命令的返回值先到，先存着。 */
 const early = new Map<string, OpProgress>();
@@ -69,6 +73,12 @@ function apply(job: OpJob, p: OpProgress) {
     toast(`${job.title} ${summary(p)}`, p.cancelled ? "info" : "danger");
   }
   finishedCbs.forEach((cb) => cb(job));
+  // 升级前会停下正在进行的删除；万一没升级成，换成“可以继续”的提示
+  if (!isClean(p) && job.kind === "delete") {
+    loadPending().then(() => {
+      if (job.background && pendingDeletes.value.some((d) => d.id === job.id)) dismissJob(job.id);
+    });
+  }
 }
 
 export function onOpFinished(cb: (job: OpJob) => void): () => void {
@@ -76,16 +86,42 @@ export function onOpFinished(cb: (job: OpJob) => void): () => void {
   return () => finishedCbs.delete(cb);
 }
 
-export async function startOp(a: { title: string; profile: string; bucket: string; keys: string[]; op: OpKind }): Promise<OpJob> {
+export async function loadPending() {
+  try {
+    pendingDeletes.value = await call<PendingDelete[]>("pending_deletes");
+  } catch { /* 只是少一个提示，不打扰用户 */ }
+}
+
+export async function discardPending(id: string) {
+  await call("pending_delete_discard", { id });
+  await loadPending();
+}
+
+export async function resumePending(d: PendingDelete): Promise<OpJob> {
+  const title = i18n.global.t("ops.deleteTitle", { n: d.keys.length }).replace(/[?？]$/, "");
+  const job = await track({ title, kind: "delete", bucket: d.bucket }, () => call<string>("pending_delete_resume", { id: d.id }));
+  job.background = true;
+  await loadPending();
+  return job;
+}
+
+export function startOp(a: { title: string; profile: string; bucket: string; keys: string[]; op: OpKind }): Promise<OpJob> {
+  return track({ title: a.title, kind: a.op.kind, bucket: a.bucket }, () =>
+    call<string>("objects_op", { profile: a.profile, bucket: a.bucket, keys: a.keys, op: a.op }));
+}
+
+async function track(a: Pick<OpJob, "title" | "kind" | "bucket">, start: () => Promise<string>): Promise<OpJob> {
   listening ??= listen<OpProgress>("op-progress", (p) => {
     const job = opJobs.find((j) => j.id === p.job_id);
     if (job) apply(job, p);
     else early.set(p.job_id, p);
   });
   await listening;
-  const id = await call<string>("objects_op", { profile: a.profile, bucket: a.bucket, keys: a.keys, op: a.op });
+  const id = await start();
+  // 继续删除时沿用原来的 id，先去掉上一次留下的结果
+  dismissJob(id);
   opJobs.push({
-    id, title: a.title, bucket: a.bucket, background: false, stopping: false, samples: [],
+    id, ...a, background: false, stopping: false, samples: [],
     progress: { job_id: id, total: 0, done: 0, failed: 0, listing: true, dir_index: 0, dir_total: 0, dir: "", finished: false, cancelled: false, incomplete: false, retrying: 0, errors: [] },
   });
   const job = opJobs[opJobs.length - 1];

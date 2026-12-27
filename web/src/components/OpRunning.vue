@@ -52,7 +52,7 @@ const showErrors = ref(false);
       </dl>
 
       <div v-if="p.retrying && !job.stopping" class="retry small" role="status"><Icon name="refresh" :size="13" />{{ t("ops.retrying", { n: p.retrying }) }}</div>
-      <div v-if="!p.finished" class="muted small">{{ t(job.stopping ? "ops.stoppingHint" : "ops.runningHint") }}</div>
+      <div v-if="!p.finished" class="muted small">{{ t(job.stopping ? "ops.stoppingHint" : job.kind === "delete" ? "ops.deletingHint" : "ops.runningHint") }}</div>
 
       <template v-if="p.errors.length">
         <button class="errtoggle" :aria-expanded="showErrors" @click="showErrors = !showErrors">

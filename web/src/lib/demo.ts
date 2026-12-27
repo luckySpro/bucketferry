@@ -1,6 +1,6 @@
 // 浏览器预览用的演示后端（不含任何真实数据）。
 import type {
-  BucketInfo, Item, ItemState, ListPage, Page, PageQuery, Profile, Settings, StateCounts, TaskSummary, TransferOptions,
+  BucketInfo, Item, ItemState, ListPage, Page, PageQuery, PendingDelete, Profile, Settings, StateCounts, TaskSummary, TransferOptions,
 } from "./api";
 
 const now = Date.now();
@@ -9,6 +9,11 @@ const opts: TransferOptions = {
   part_concurrency: 6, large_file_slots: 4, speed_limit: 0, overwrite: "skip_same", verify_hash: false, max_attempts: 5,
   skip_empty_dirs: true, domain: null, storage_class: null, save_mode: "direct", staging_dir: null, staging_limit_mb: 20480, archive_volume_mb: 4000,
 };
+
+// 地址带 ?pending 时演示被中断的删除
+let pending: PendingDelete[] = new URLSearchParams(location.search).has("pending")
+  ? [{ id: "pending1", profile: "demo", bucket: "media-assets", keys: ["azcopy/", "logs/", "photos/2023/"], done: 1_506_933, started_at: Math.floor(now / 1000) - 3600 }]
+  : [];
 
 let profiles: Profile[] = [
   {
@@ -158,6 +163,13 @@ export async function demoInvoke(cmd: string, a: Record<string, any>): Promise<u
     case "objects_list": return objectsFor(a.prefix);
     case "object_url": return `https://cdn.example.com/${encodeURI(a.key)}?e=1800000000&token=DEMO`;
     case "object_text": return "# README\n\n这是演示文件内容。";
+    case "pending_deletes": return pending;
+    case "pending_delete_discard": pending = pending.filter((p) => p.id !== a.id); return null;
+    case "pending_delete_resume": {
+      const p = pending.find((x) => x.id === a.id)!;
+      pending = [];
+      return demoInvoke("objects_op", { keys: p.keys, op: { kind: "delete" } });
+    }
     case "objects_op": {
       const id = "job" + Date.now();
       // 含目录时演示几千万个文件的长任务

@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    deletingHint: "可以转到后台继续使用。退出或升级会中断删除，重新打开后可以继续；已删除的文件不能恢复。", pendingTitle: "删除没有做完", pendingOpen: "点开继续或放弃", pendingBody: "上次的删除被中断了，已删除 {n} 个文件。继续时会重新统计剩下的文件，已删除的不会重复处理。", pendingWarn: "中断后新传进这些文件夹的文件也会一起删除，此操作不可恢复。", pendingResume: "继续删除", pendingDiscard: "放弃，保留剩下的文件", pendingAccount: "账号",
     stoppedIncomplete: "已停止：成功 {done}，失败 {failed}，其余未处理", handled: "已处理 {n}", foundSoFar: "已找到 {n}，仍在统计", stoppedListing: "列目录时已停止，没有处理任何文件", incomplete: "有目录没有列完，结果不完整：成功 {done}，失败 {failed}", incompleteShort: "未全部完成，点开查看",
     retrying: "网络不稳定，正在进行第 {n} 次重试…", found: "已找到 {n} 个文件", succeeded: "成功", failed: "失败", speed: "速度", eta: "预计剩余", perSec: "{n} 个/秒", showErrors: "查看失败原因",
     stop: "停止", stopping: "正在停止…", toBackground: "转到后台", runningHint: "可以转到后台继续使用。退出应用会中断操作，已处理的文件不会撤销。",

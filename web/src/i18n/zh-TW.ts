@@ -92,6 +92,7 @@ export default {
     },
   },
   ops: {
+    deletingHint: "可以轉到背景繼續使用。結束或升級會中斷刪除，重新開啟後可以繼續；已刪除的檔案無法復原。", pendingTitle: "刪除沒有完成", pendingOpen: "點開繼續或放棄", pendingBody: "上次的刪除被中斷了，已刪除 {n} 個檔案。繼續時會重新統計剩下的檔案，已刪除的不會重複處理。", pendingWarn: "中斷後新上傳到這些資料夾的檔案也會一起刪除，此操作無法復原。", pendingResume: "繼續刪除", pendingDiscard: "放棄，保留剩下的檔案", pendingAccount: "帳號",
     stoppedIncomplete: "已停止：成功 {done}，失敗 {failed}，其餘未處理", handled: "已處理 {n}", foundSoFar: "已找到 {n}，仍在統計", stoppedListing: "列目錄時已停止，沒有處理任何檔案", incomplete: "有目錄沒有列完，結果不完整：成功 {done}，失敗 {failed}", incompleteShort: "未全部完成，點開查看",
     retrying: "網路不穩定，正在進行第 {n} 次重試…", found: "已找到 {n} 個檔案", succeeded: "成功", failed: "失敗", speed: "速度", eta: "預計剩餘", perSec: "{n} 個/秒", showErrors: "查看失敗原因",
     stop: "停止", stopping: "正在停止…", toBackground: "轉到背景", runningHint: "可以轉到背景繼續使用。結束應用會中斷操作，已處理的檔案不會復原。",
