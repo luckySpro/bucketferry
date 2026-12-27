@@ -3,7 +3,8 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import Modal from "./Modal.vue";
 import Icon from "./Icon.vue";
-import { isClean, speed, stopJob, summary, type OpJob } from "../lib/ops";
+import OpBar from "./OpBar.vue";
+import { isClean, percent, speed, stopJob, summary, type OpJob } from "../lib/ops";
 import { duration, num } from "../lib/format";
 
 const props = defineProps<{ job: OpJob }>();
@@ -16,7 +17,6 @@ const rate = computed(() => speed(props.job));
 /** 还在列文件、没有开始处理 */
 const counting = computed(() => p.value.listing && !handled.value);
 const showErrors = ref(false);
-const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value / p.value.total) * 100 : 0));
 </script>
 
 <template>
@@ -38,13 +38,11 @@ const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value /
         <span class="muted num">{{ t("ops.foundSoFar", { n: num(p.total) }) }}</span>
       </div>
       <div v-else class="headline">
-        <span class="big num">{{ pct.toFixed(pct < 10 ? 2 : 1) }}%</span>
+        <span class="big num">{{ percent(p) }}</span>
         <span class="muted num">{{ num(handled) }} / {{ num(p.total) }}</span>
       </div>
 
-      <div class="bar" role="progressbar" :aria-valuenow="p.listing ? undefined : Math.round(pct)" aria-valuemin="0" aria-valuemax="100">
-        <i :class="{ wait: p.listing && !p.finished }" :style="p.listing && !p.finished ? {} : { width: pct + '%' }" />
-      </div>
+      <OpBar :p="p" />
 
       <dl v-if="!counting && !p.finished" class="stats">
         <div><dt>{{ t("ops.succeeded") }}</dt><dd class="num">{{ num(p.done) }}</dd></div>
@@ -86,14 +84,9 @@ const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value /
 .stats dt { font-size: 11px; color: var(--text-3); }
 .stats dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .errtoggle { display: flex; align-items: center; gap: 4px; align-self: flex-start; border: 0; padding: 0; background: none; color: var(--text-2); font-size: 12px; cursor: pointer; }
-.bar i.wait { width: 30%; animation: slide 1.4s ease-in-out infinite; }
-@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
-@media (prefers-reduced-motion: reduce) { .bar i.wait { animation: none; } }
 @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .retry { display: flex; align-items: center; gap: 6px; color: var(--warn); }
 .small { font-size: 12px; }
-.bar { height: 6px; border-radius: 3px; background: var(--inset); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 .ok-t { color: var(--ok); }
 .danger-t { color: var(--danger); }
 .errs { max-height: 160px; display: flex; flex-direction: column; gap: 4px; }
