@@ -170,7 +170,7 @@ export async function demoInvoke(cmd: string, a: Record<string, any>): Promise<u
       const timer = setInterval(() => {
         const cancelled = cancelledJobs.has(id);
         // 先演示约 3 秒的列目录
-        if (big && ticks++ < 25) {
+        if (big && ticks++ < 25 && a.op.kind !== "delete") {
           const i = Math.min(dirs.length - 1, Math.floor((ticks / 26) * dirs.length));
           window.dispatchEvent(new CustomEvent("demo:op-progress", { detail: { job_id: id, total: ticks * 1_783_000, done: 0, failed: 0, listing: true, dir_index: i + 1, dir_total: dirs.length, dir: dirs[i], finished: cancelled, cancelled, incomplete: cancelled, retrying: 0, errors: [] } }));
           if (cancelled) clearInterval(timer);
@@ -179,7 +179,7 @@ export async function demoInvoke(cmd: string, a: Record<string, any>): Promise<u
         if (!cancelled) done = Math.min(total, done + step);
         const failed = big && done > 20_000 ? 1000 : 0;
         const finished = cancelled || done >= total;
-        window.dispatchEvent(new CustomEvent("demo:op-progress", { detail: { job_id: id, total, done: done - failed, failed, listing: false, dir_index: 0, dir_total: 0, dir: "", finished, cancelled, incomplete: false, retrying: big && !finished && done > 40_000 && done < 60_000 ? 2 : 0, errors: failed ? [["azcopy/logs/0001.log 等 1000 个", "请求超时"]] : [] } }));
+        window.dispatchEvent(new CustomEvent("demo:op-progress", { detail: { job_id: id, total: big && ticks < 60 ? Math.round((total * ticks) / 60) : total, done: done - failed, failed, listing: big && ticks < 60, dir_index: 0, dir_total: 0, dir: "", finished, cancelled, incomplete: false, retrying: big && !finished && done > 40_000 && done < 60_000 ? 2 : 0, errors: failed ? [["azcopy/logs/0001.log 等 1000 个", "请求超时"]] : [] } }));
         if (finished) clearInterval(timer);
       }, 120);
       return id;

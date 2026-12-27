@@ -47,7 +47,8 @@ export function speed(job: OpJob): number {
 
 function apply(job: OpJob, p: OpProgress) {
   job.progress = p;
-  if (!p.listing) {
+  // 删除是边列边删，列举还没完也在处理
+  if (!p.listing || p.done || p.failed) {
     const now = Date.now();
     job.samples.push([now, p.done + p.failed]);
     while (job.samples.length > 2 && now - job.samples[0][0] > 60_000) job.samples.shift();

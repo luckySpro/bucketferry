@@ -76,7 +76,8 @@ impl ClientError {
     pub fn is_retryable(&self) -> bool {
         match self {
             ClientError::Network(_) | ClientError::Timeout | ClientError::Throttled(_) => true,
-            ClientError::Http { status, .. } => *status >= 500 || *status == 408 || *status == 499,
+            // 七牛的 6xx（如 631 空间不存在）是确定的业务错误，重试没有用
+            ClientError::Http { status, .. } => matches!(*status, 408 | 499 | 500..=599),
             ClientError::Decode(_) => true,
             _ => false,
         }
@@ -161,6 +162,7 @@ mod tests {
         assert!(ClientError::from_status(503, "").is_retryable());
         assert!(ClientError::from_status(503, "").is_congestion());
         assert!(!ClientError::from_status(400, "x").is_retryable());
+        assert!(!ClientError::from_status(631, "").is_retryable());
         assert!(matches!(
             ClientError::from_status(
                 400,

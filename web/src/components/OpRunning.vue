@@ -13,6 +13,8 @@ const { t } = useI18n();
 const p = computed(() => props.job.progress);
 const handled = computed(() => p.value.done + p.value.failed);
 const rate = computed(() => speed(props.job));
+/** 还在列文件、没有开始处理 */
+const counting = computed(() => p.value.listing && !handled.value);
 const showErrors = ref(false);
 const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value / p.value.total) * 100 : 0));
 </script>
@@ -25,10 +27,15 @@ const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value /
       <div v-if="p.finished" class="row result" :class="isClean(p) ? 'ok-t' : p.cancelled ? '' : 'danger-t'">
         <Icon :name="isClean(p) ? 'check' : 'alert'" :size="16" /><span>{{ summary(p) }}</span>
       </div>
-      <div v-else-if="p.listing">
+      <div v-else-if="counting">
         <div class="big">{{ t("ops.listing") }}</div>
         <div class="num">{{ t("ops.found", { n: num(p.total) }) }}</div>
         <div v-if="p.dir" class="where muted"><span class="num">{{ p.dir_index }} / {{ p.dir_total }}</span><Icon name="folder" :size="13" /><span class="mono ellipsis" :title="p.dir">{{ p.dir }}</span></div>
+      </div>
+      <!-- 边列边删：总数还在增加，百分比没有意义 -->
+      <div v-else-if="p.listing" class="headline">
+        <span class="big num">{{ t("ops.handled", { n: num(handled) }) }}</span>
+        <span class="muted num">{{ t("ops.foundSoFar", { n: num(p.total) }) }}</span>
       </div>
       <div v-else class="headline">
         <span class="big num">{{ pct.toFixed(pct < 10 ? 2 : 1) }}%</span>
@@ -39,11 +46,11 @@ const pct = computed(() => (p.value.total && !p.value.listing ? (handled.value /
         <i :class="{ wait: p.listing && !p.finished }" :style="p.listing && !p.finished ? {} : { width: pct + '%' }" />
       </div>
 
-      <dl v-if="!p.listing && !p.finished" class="stats">
+      <dl v-if="!counting && !p.finished" class="stats">
         <div><dt>{{ t("ops.succeeded") }}</dt><dd class="num">{{ num(p.done) }}</dd></div>
         <div><dt>{{ t("ops.failed") }}</dt><dd class="num" :class="{ 'danger-t': p.failed }">{{ num(p.failed) }}</dd></div>
         <div><dt>{{ t("ops.speed") }}</dt><dd class="num">{{ rate ? t("ops.perSec", { n: num(Math.round(rate)) }) : "—" }}</dd></div>
-        <div><dt>{{ t("ops.eta") }}</dt><dd class="num">{{ rate ? duration((p.total - handled) / rate, t) : "—" }}</dd></div>
+        <div><dt>{{ t("ops.eta") }}</dt><dd class="num">{{ rate && !p.listing ? duration((p.total - handled) / rate, t) : "—" }}</dd></div>
       </dl>
 
       <div v-if="p.retrying && !job.stopping" class="retry small" role="status"><Icon name="refresh" :size="13" />{{ t("ops.retrying", { n: p.retrying }) }}</div>

@@ -92,7 +92,7 @@ export default {
     },
   },
   ops: {
-    stoppedIncomplete: "已停止，另有目錄沒有列完：成功 {done}，失敗 {failed}", stoppedListing: "列目錄時已停止，沒有處理任何檔案", incomplete: "有目錄沒有列完，結果不完整：成功 {done}，失敗 {failed}", incompleteShort: "未全部完成，點開查看",
+    stoppedIncomplete: "已停止：成功 {done}，失敗 {failed}，其餘未處理", handled: "已處理 {n}", foundSoFar: "已找到 {n}，仍在統計", stoppedListing: "列目錄時已停止，沒有處理任何檔案", incomplete: "有目錄沒有列完，結果不完整：成功 {done}，失敗 {failed}", incompleteShort: "未全部完成，點開查看",
     retrying: "網路不穩定，正在進行第 {n} 次重試…", found: "已找到 {n} 個檔案", succeeded: "成功", failed: "失敗", speed: "速度", eta: "預計剩餘", perSec: "{n} 個/秒", showErrors: "查看失敗原因",
     stop: "停止", stopping: "正在停止…", toBackground: "轉到背景", runningHint: "可以轉到背景繼續使用。結束應用會中斷操作，已處理的檔案不會復原。",
     stoppingHint: "等目前這一批返回後就停止，已處理的檔案不會復原。", stopped: "已停止：成功 {done}，失敗 {failed}，未處理 {left}", stoppedShort: "已停止", failedShort: "已結束，失敗 {n}，點開查看",

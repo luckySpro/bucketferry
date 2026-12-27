@@ -1213,6 +1213,14 @@ async fn delete_many(c: &Client, bucket: &str, keys: &[&str]) -> Result<Vec<Resu
     Ok(keys
         .iter()
         .map(|k| match res.errors.iter().find(|e| e.key == **k) {
+            // 整批返回 200，但其中一部分被限流或内部出错，可以重试
+            Some(e) if matches!(e.code.as_str(), "SlowDown" | "ServiceUnavailable") => {
+                Err(ClientError::Throttled(503))
+            }
+            Some(e) if e.code == "InternalError" => Err(ClientError::Http {
+                status: 500,
+                message: e.message.clone(),
+            }),
             Some(e) if e.code != "NoSuchKey" => {
                 Err(ClientError::Invalid(format!("{}: {}", e.code, e.message)))
             }

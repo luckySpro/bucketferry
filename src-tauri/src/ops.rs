@@ -1,16 +1,28 @@
 //! 批量文件操作（删除/移动/复制/改存储类型/解冻），目录会先展开为全部对象，按 1000 条一批执行并回传进度。
+//! 删除不必等列完：边列边删，多批同时进行，遇到限流或超时自动降低并发。
 //! 几千万个对象要跑几个小时，所以操作可以随时停止，遇到网络抖动会自动重试。
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kodo_client::{BatchOp, Client, ClientError};
+use kodo_transfer::tree::{list_tree, TreeEvent};
+use kodo_transfer::Aimd;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// 单个请求最多尝试的次数。
 const MAX_ATTEMPTS: u32 = 5;
+/// 删除可以放心重试，多给几次机会等限流过去。
+const MAX_DELETE_ATTEMPTS: u32 = 8;
+/// 删除时已列出、还没删的批数上限（每批最多 1000 个 key），避免几千万个 key 都放进内存。
+const DELETE_QUEUE: usize = 1000;
+/// 并行列举的请求数。
+const LIST_CONCURRENCY: usize = 16;
+/// 高频进度事件的最小间隔。
+const EMIT_EVERY: Duration = Duration::from_millis(100);
 /// 回传给界面的错误条数上限。
 const MAX_ERRORS: usize = 200;
 
@@ -112,16 +124,15 @@ impl OpProgress {
 async fn backoff(attempt: u32, cancel: &CancellationToken) -> bool {
     tokio::select! {
         _ = cancel.cancelled() => false,
-        _ = tokio::time::sleep(Duration::from_millis(500 << (attempt - 1))) => true,
+        _ = tokio::time::sleep(Duration::from_millis((500 << (attempt - 1)).min(15_000))) => true,
     }
 }
 
-/// 请求超时或断线时服务端可能已经执行过，只有删除重做一遍结果不变；
+/// 删除以外的操作：请求超时或断线时服务端可能已经执行过，不能重做；
 /// 限流表示没有执行，可以重试。移动和重命名除外：S3 兼容平台上是先复制再删除，
 /// 限流可能发生在复制之后，重做会因为目标已存在而失败。
 fn can_retry(op: &OpKind, e: &ClientError) -> bool {
     match op {
-        OpKind::Delete => e.is_retryable(),
         OpKind::Move { .. } | OpKind::Rename { .. } => false,
         _ => matches!(e, ClientError::Throttled(_)),
     }
@@ -152,10 +163,6 @@ async fn run_batch(
                         .unwrap_or_else(|| Err(ClientError::Decode("结果条数不足".into())));
                     match r {
                         Ok(()) => prog.done += 1,
-                        // 要删的对象已经不在了，目的已达到（多半是上一次超时的请求删掉的）
-                        Err(ClientError::NotFound) if matches!(op, OpKind::Delete) => {
-                            prog.done += 1
-                        }
                         Err(e) if !last && !cancel.is_cancelled() && can_retry(op, &e) => {
                             again.push((key, o))
                         }
@@ -202,6 +209,210 @@ fn target_key(
     format!("{}{rel}", to_prefix.clone().unwrap_or_default())
 }
 
+/// 多个批次共用的进度，按间隔合并事件。
+struct Shared<F> {
+    prog: Mutex<(OpProgress, Instant)>,
+    emit: F,
+}
+
+impl<F: Fn(&OpProgress)> Shared<F> {
+    fn update(&self, force: bool, f: impl FnOnce(&mut OpProgress)) {
+        let mut g = self.prog.lock();
+        f(&mut g.0);
+        if force || g.1.elapsed() >= EMIT_EVERY {
+            g.1 = Instant::now();
+            (self.emit)(&g.0);
+        }
+    }
+}
+
+/// 边列边删。
+async fn run_delete(
+    emit: impl Fn(&OpProgress),
+    client: Client,
+    bucket: String,
+    keys: Vec<String>,
+    job_id: String,
+    cancel: CancellationToken,
+) {
+    let (dirs, files): (Vec<String>, Vec<String>) =
+        keys.into_iter().partition(|k| k.ends_with('/'));
+    let sh = Shared {
+        prog: Mutex::new((
+            OpProgress {
+                job_id,
+                listing: !dirs.is_empty(),
+                total: files.len() as u64,
+                ..Default::default()
+            },
+            Instant::now(),
+        )),
+        emit,
+    };
+    sh.update(true, |_| {});
+    let max = client.delete_concurrency();
+    let aimd = Aimd::new(4.min(max), 1, max);
+    let (tx, mut rx) = mpsc::channel::<TreeEvent>(DELETE_QUEUE);
+
+    let list = async {
+        for c in files.chunks(1000) {
+            let ev = TreeEvent::Page {
+                root: String::new(),
+                keys: c.to_vec(),
+            };
+            tokio::select! {
+                _ = cancel.cancelled() => break,
+                _ = tx.send(ev) => {}
+            }
+        }
+        list_tree(
+            &client,
+            &bucket,
+            &dirs,
+            LIST_CONCURRENCY,
+            &cancel,
+            tx,
+            |n| sh.update(false, |p| p.total += n as u64),
+        )
+        .await
+    };
+
+    let consume = async {
+        use futures::stream::{FuturesUnordered, StreamExt};
+        let mut running = FuturesUnordered::new();
+        let mut open = true;
+        loop {
+            tokio::select! {
+                // 停止后不再开始新的批次，只等已发出的请求返回
+                _ = cancel.cancelled(), if open => open = false,
+                Some(()) = running.next() => {}
+                // 先拿到并发名额再取下一批，排队的批次留在通道里
+                (permit, ev) = async {
+                    let permit = aimd.acquire().await;
+                    (permit, rx.recv().await)
+                }, if open => match ev {
+                    None => open = false,
+                    Some(TreeEvent::Failed { root, error }) => sh.update(true, |p| {
+                        p.incomplete = true;
+                        p.push_error(root, error);
+                    }),
+                    Some(TreeEvent::Page { keys, .. }) if keys.is_empty() => {}
+                    Some(TreeEvent::Page { keys, .. }) => {
+                        let (sh, client, bucket, aimd, cancel) =
+                            (&sh, &client, &bucket, &aimd, &cancel);
+                        running.push(async move {
+                            let _permit = permit;
+                            delete_batch(client, bucket, keys, aimd, cancel, sh).await;
+                        });
+                    }
+                },
+                else => break,
+            }
+            if !open && running.is_empty() {
+                break;
+            }
+        }
+        rx.close();
+    };
+    let (listed, ()) = tokio::join!(
+        async {
+            let done = list.await;
+            sh.update(true, |p| {
+                p.listing = false;
+                p.incomplete |= !done;
+            });
+            done
+        },
+        consume
+    );
+    sh.update(true, |p| {
+        p.cancelled = cancel.is_cancelled() && (!listed || p.done + p.failed < p.total);
+        p.retrying = 0;
+        p.finished = true;
+    });
+}
+
+async fn delete_batch<F: Fn(&OpProgress)>(
+    client: &Client,
+    bucket: &str,
+    keys: Vec<String>,
+    aimd: &Aimd,
+    cancel: &CancellationToken,
+    sh: &Shared<F>,
+) {
+    let mut ops: Vec<BatchOp> = keys
+        .into_iter()
+        .map(|key| BatchOp::Delete { key })
+        .collect();
+    let key_of = |o: &BatchOp| match o {
+        BatchOp::Delete { key } => key.clone(),
+        _ => String::new(),
+    };
+    let mut attempt = 1;
+    loop {
+        let last = attempt >= MAX_DELETE_ATTEMPTS || cancel.is_cancelled();
+        let res = client.batch(bucket, &ops).await;
+        let mut congested = false;
+        match res {
+            Ok(results) => {
+                let mut results = results.into_iter();
+                let (mut done, mut again, mut failed) = (0, Vec::new(), Vec::new());
+                for o in ops {
+                    let r = results
+                        .next()
+                        .unwrap_or_else(|| Err(ClientError::Decode("结果条数不足".into())));
+                    match r {
+                        // 已经不在了也算删掉（多半是上一次超时的请求删的）
+                        Ok(()) | Err(ClientError::NotFound) => done += 1,
+                        Err(e) => {
+                            congested |= e.is_congestion();
+                            if !last && e.is_retryable() {
+                                again.push(o);
+                            } else {
+                                failed.push((key_of(&o), e.to_string()));
+                            }
+                        }
+                    }
+                }
+                sh.update(false, |p| {
+                    p.done += done;
+                    p.failed += failed.len() as u64;
+                    failed.into_iter().for_each(|(k, m)| p.push_error(k, m));
+                    if again.is_empty() {
+                        p.retrying = 0;
+                    }
+                });
+                ops = again;
+            }
+            Err(e) => {
+                congested = e.is_congestion();
+                if last || !e.is_retryable() {
+                    let first = ops.first().map(key_of).unwrap_or_default();
+                    sh.update(true, |p| {
+                        p.failed += ops.len() as u64;
+                        p.push_error(format!("{first} 等 {} 个", ops.len()), e.to_string());
+                    });
+                    ops.clear();
+                }
+            }
+        }
+        if congested {
+            aimd.on_congestion();
+        } else if ops.is_empty() {
+            aimd.on_success();
+        }
+        if ops.is_empty() {
+            return;
+        }
+        sh.update(true, |p| p.retrying = attempt);
+        // 等待重试时被停止：这部分留作未处理
+        if !backoff(attempt, cancel).await {
+            return;
+        }
+        attempt += 1;
+    }
+}
+
 pub async fn run(
     emit: impl Fn(&OpProgress),
     client: Client,
@@ -211,6 +422,9 @@ pub async fn run(
     job_id: String,
     cancel: CancellationToken,
 ) {
+    if matches!(op, OpKind::Delete) {
+        return run_delete(emit, client, bucket, keys, job_id, cancel).await;
+    }
     let mut prog = OpProgress {
         job_id,
         listing: true,
@@ -293,7 +507,7 @@ pub async fn run(
             .iter()
             .map(|(k, base)| {
                 let o = match &op {
-                    OpKind::Delete => BatchOp::Delete { key: k.clone() },
+                    OpKind::Delete => unreachable!("删除走 run_delete"),
                     OpKind::Move { to_prefix, to_key } => BatchOp::Move {
                         from: k.clone(),
                         to: target_key(k, base, to_prefix, to_key),
@@ -385,9 +599,11 @@ mod tests {
         assert_eq!(m.state.object_count("b"), 0);
     }
 
+    /// 停止后：计数与实际删掉的一致，没处理的都还在。
     #[tokio::test]
     async fn stop_keeps_the_rest() {
-        let (m, c) = setup(3500).await;
+        let (m, c) = setup(60_000).await;
+        m.state.faults.write().latency_ms = 20;
         let cancel = CancellationToken::new();
         let t = cancel.clone();
         let p = go(c, OpKind::Delete, cancel, move |p| {
@@ -397,16 +613,16 @@ mod tests {
         })
         .await;
         assert!(p.cancelled);
-        assert_eq!((p.total, p.done, p.failed), (3500, 1000, 0));
-        assert_eq!(m.state.object_count("b"), 2500);
+        assert!(p.done >= 1000 && p.done < 60_000 && p.failed == 0);
+        assert_eq!(m.state.object_count("b") as u64, 60_000 - p.done);
     }
 
     #[tokio::test]
-    async fn stop_while_listing_deletes_nothing() {
-        let (m, c) = setup(3500).await;
+    async fn stop_while_listing_changes_nothing() {
+        let (_m, c) = setup(3500).await;
         let cancel = CancellationToken::new();
         let t = cancel.clone();
-        let p = go(c, OpKind::Delete, cancel, move |p| {
+        let p = go(c, OpKind::Restore { days: 1 }, cancel, move |p| {
             if p.listing && p.total >= 1000 {
                 assert_eq!((p.dir_index, p.dir_total, p.dir.as_str()), (1, 1, "d/"));
                 t.cancel();
@@ -415,24 +631,59 @@ mod tests {
         .await;
         assert!(p.cancelled && p.incomplete);
         assert_eq!(p.done, 0);
-        assert_eq!(m.state.object_count("b"), 3500);
     }
 
     /// 请求已在服务端执行、但响应丢失：重试时对象已不存在，应算成功。
     #[tokio::test]
     async fn delete_retries_lost_response() {
-        let (m, c) = setup(1500).await;
-        m.state.batch_lost.store(2, Ordering::SeqCst);
+        let (m, c) = setup(5000).await;
+        m.state.batch_lost.store(3, Ordering::SeqCst);
         let retried = std::sync::atomic::AtomicU32::new(0);
         let p = go(c, OpKind::Delete, CancellationToken::new(), |p| {
             retried.fetch_max(p.retrying, Ordering::SeqCst);
         })
         .await;
-        assert_eq!(retried.load(Ordering::SeqCst), 2);
+        assert!(retried.load(Ordering::SeqCst) >= 1);
         assert_eq!(p.retrying, 0);
-        assert_eq!((p.done, p.failed), (1500, 0));
+        assert_eq!((p.total, p.done, p.failed), (5000, 5000, 0));
         assert!(p.errors.is_empty());
         assert_eq!(m.state.object_count("b"), 0);
+    }
+
+    /// 多批同时进行，且只删选中的目录和文件。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn delete_is_concurrent_and_scoped() {
+        let (m, c) = setup(20_000).await;
+        m.state.generate(
+            "b",
+            ["d.txt", "d0", "dd/1", "e/1", "f.txt"].map(|k| (k.to_string(), 1)),
+        );
+        m.state.faults.write().latency_ms = 300;
+        let last = Mutex::new(OpProgress::default());
+        let t = Instant::now();
+        let emit = |p: &OpProgress| *last.lock() = p.clone();
+        let keys = vec!["d/".to_string(), "f.txt".to_string()];
+        run(
+            emit,
+            c,
+            "b".into(),
+            keys,
+            OpKind::Delete,
+            "j".into(),
+            CancellationToken::new(),
+        )
+        .await;
+        // 顺序执行光等待就要 20 次列举 + 21 次删除，至少 12.3 秒
+        assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
+        let p = last.lock().clone();
+        assert_eq!((p.total, p.done, p.failed), (20_001, 20_001, 0));
+        assert!(!p.incomplete && !p.cancelled);
+        let left: Vec<String> = m.state.buckets.read()["b"]
+            .objects
+            .keys()
+            .cloned()
+            .collect();
+        assert_eq!(left, ["d.txt", "d0", "dd/1", "e/1"]);
     }
 
     /// 目录没列完时要标出来，不能看起来像全部完成。
@@ -470,7 +721,10 @@ mod tests {
             &e
         ));
         assert!(can_retry(&OpKind::Restore { days: 1 }, &e));
-        assert!(can_retry(&OpKind::Delete, &ClientError::Timeout));
+        assert!(!can_retry(
+            &OpKind::Restore { days: 1 },
+            &ClientError::Timeout
+        ));
     }
 
     #[tokio::test]

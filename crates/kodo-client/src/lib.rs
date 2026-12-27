@@ -464,6 +464,16 @@ impl Client {
         }
     }
 
+    /// 同时发送多少个删除批次比较合适（上限，实际由自适应并发调节）。
+    /// 不支持一次删多个的平台，一批内部已经是 32 个并发请求。
+    pub fn delete_concurrency(&self) -> usize {
+        if self.mode() == Mode::Kodo || self.provider().multi_delete() {
+            16
+        } else {
+            4
+        }
+    }
+
     // ---- 内部 ----
 
     fn s3_region(&self) -> String {
