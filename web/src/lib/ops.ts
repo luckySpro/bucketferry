@@ -74,7 +74,7 @@ function apply(job: OpJob, p: OpProgress) {
   }
   finishedCbs.forEach((cb) => cb(job));
   // 升级前会停下正在进行的删除；万一没升级成，换成“可以继续”的提示
-  if (p.cancelled && job.kind === "delete") {
+  if (!isClean(p) && job.kind === "delete") {
     loadPending().then(() => {
       if (job.background && pendingDeletes.value.some((d) => d.id === job.id)) dismissJob(job.id);
     });

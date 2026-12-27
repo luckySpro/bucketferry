@@ -376,6 +376,7 @@ fn spawn_op(
     let jobs = st.ops.clone();
     let pending = st.pending.clone();
     let cancel = jobs.register(&id).ok_or("这个操作正在进行")?;
+    let stopped = cancel.clone();
     tauri::async_runtime::spawn(async move {
         let saved = Mutex::new(std::time::Instant::now());
         let emit = |p: &ops::OpProgress| {
@@ -385,8 +386,10 @@ fn spawn_op(
                 let _ = pending.set_done(&p.job_id, done_before + p.done);
             }
             if p.finished {
-                // 用户主动停止时记录已经抹掉；这里仍是 cancelled 的是升级前被停下的，留着以便继续
-                if !p.cancelled {
+                // 用户主动停止时记录已经抹掉，还在的是升级前被停下的：没做完就留着以便继续。
+                // 停下时最后几批可能没来得及重试就算失败，这时 cancelled 是 false，也要留着
+                let interrupted = p.cancelled || (stopped.is_cancelled() && p.failed > 0);
+                if !interrupted {
                     let _ = pending.remove(&p.job_id);
                 }
                 // 先注销再通知，界面收到后查询到的状态才是对的

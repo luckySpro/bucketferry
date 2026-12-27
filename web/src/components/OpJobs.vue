@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 侧栏里转入后台的批量操作：显示进度，点开可看详情、停止。
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Icon from "./Icon.vue";
 import OpBar from "./OpBar.vue";
@@ -8,6 +8,7 @@ import OpRunning from "./OpRunning.vue";
 import PendingDelete from "./PendingDelete.vue";
 import { backgroundJobs, dismissJob, loadPending, pendingDeletes, percent, speed, type OpJob } from "../lib/ops";
 import type { PendingDelete as PendingItem } from "../lib/api";
+import { store } from "../lib/store";
 import { num } from "../lib/format";
 
 const { t } = useI18n();
@@ -15,6 +16,8 @@ const openId = ref<string | null>(null);
 // 存对象而不是 id：继续后记录会从列表里消失，弹窗要等自己收尾
 const pending = ref<PendingItem | null>(null);
 onMounted(loadPending);
+// 删除账号会一并清掉它的记录
+watch(() => store.profiles, loadPending);
 const open = computed(() => backgroundJobs.value.find((j) => j.id === openId.value));
 
 function status(j: OpJob) {
