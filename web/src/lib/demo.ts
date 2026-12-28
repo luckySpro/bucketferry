@@ -238,7 +238,7 @@ export async function demoInvoke(cmd: string, a: Record<string, any>): Promise<u
     case "settings_save": settings = a.settings; return null;
     case "settings_reset": return settings;
     case "app_info": return { version: "0.1.0", data_dir: "~/Library/Application Support/RustKodo", os: "macos", arch: "aarch64" };
-    case "update_check": return { state: "up_to_date", current: "0.1.0", latest: "0.1.0", minimum: "0.1.0", notes: "", download_page: "https://github.com/luckySpro/rustkodo-browser/releases/latest" };
+    case "update_check": return { state: "up_to_date", current: "0.1.0", latest: "0.1.0", minimum: "0.1.0", notes: "", download_page: "https://github.com/luckySpro/bucketferry/releases/latest" };
     default: return null;
   }
 }
