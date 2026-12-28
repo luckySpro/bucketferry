@@ -1,6 +1,6 @@
 # BucketFerry
 
-[简体中文](README.md) | **English**
+### 🌐 [简体中文](README.md) | English
 
 BucketFerry (云渡) is a desktop client and command-line tool for object storage. It manages buckets on Qiniu, Alibaba Cloud, Tencent Cloud, Amazon S3 and other providers in one app. It is built for **downloading and moving huge numbers of small files**: transfers run in parallel over many connections, jobs with millions of files stay stable, and every job keeps a local manifest. After a network drop, crash or restart it picks up where it stopped, and later runs fetch only what is new or changed.
 

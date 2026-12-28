@@ -1,6 +1,8 @@
 # BucketFerry 云渡
 
-**简体中文** | [English](README.en.md)
+### 🌐 简体中文 | [English](README.en.md)
+
+> **English:** BucketFerry is a multi-cloud object storage client for Windows, macOS and Linux (Qiniu, Alibaba Cloud, Tencent Cloud, Amazon S3 and more), as a desktop app and a command-line tool. It is built for downloading huge numbers of small files: fast parallel transfers, resume after a crash, and incremental sync. **[Read the full English introduction →](README.en.md)**
 
 BucketFerry 云渡是一款多云对象存储的桌面客户端和命令行工具，一个软件管理七牛、阿里云、腾讯云、亚马逊等平台的空间。它专门解决**海量碎文件的下载和迁移**：多连接并行拉取，百万级文件不崩，每个任务都有一份本地清单，断网、崩溃、重启后接着传，之后还能只补新增和变化的文件。
 
