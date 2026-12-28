@@ -8,7 +8,7 @@ if (!version || !dir || !out) {
   console.error("用法: node scripts/updater-json.mjs <版本号> <放 .sig 的目录> <输出文件>");
   process.exit(2);
 }
-const base = `https://github.com/luckySpro/rustkodo-browser/releases/download/v${version}`;
+const base = `https://github.com/luckySpro/bucketferry/releases/download/v${version}`;
 const files = {
   "darwin-aarch64": "BucketFerry_aarch64.app.tar.gz",
   "darwin-aarch64-app": "BucketFerry_aarch64.app.tar.gz",

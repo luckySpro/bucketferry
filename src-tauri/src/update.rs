@@ -6,9 +6,9 @@ use std::time::Duration;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-const OFFICIAL: &str = "https://github.com/luckySpro/rustkodo-browser/releases/latest/download";
+const OFFICIAL: &str = "https://github.com/luckySpro/bucketferry/releases/latest/download";
 const MIRROR: &str =
-    "https://gh-proxy.com/https://github.com/luckySpro/rustkodo-browser/releases/latest/download";
+    "https://gh-proxy.com/https://github.com/luckySpro/bucketferry/releases/latest/download";
 const MAX_BYTES: usize = 64 * 1024;
 /// 升级信息与安装包的来源，按顺序尝试。
 pub const SOURCES: [&str; 2] = [OFFICIAL, MIRROR];
@@ -212,7 +212,7 @@ impl Updater {
             latest: policy.as_ref().map(|p| p.version.clone()),
             minimum: policy.as_ref().map(|p| p.minimum.clone()),
             notes: policy.map(|p| p.notes).unwrap_or_default(),
-            download_page: "https://github.com/luckySpro/rustkodo-browser/releases/latest".into(),
+            download_page: "https://github.com/luckySpro/bucketferry/releases/latest".into(),
             error,
         }
     }
